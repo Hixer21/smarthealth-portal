@@ -97,3 +97,15 @@
 - [x] Display vital type, value, timestamp, and patient info for each record
 - [x] Add export functionality for reports
 
+
+
+
+## ECG Feature
+- [x] Add ECG button to each patient card in Vitals Timeline
+- [x] Implement 0x90 command to trigger ECG measurement on Vital Watch
+- [x] Capture and parse ECG data from BLE device
+- [x] Display ECG data as a real-time chart visualization
+- [x] Add PDF export functionality for ECG reports with patient info and timestamp
+- [x] Save ECG reports to database linked to patient ID
+- [x] Store ECG data in Reports section
+

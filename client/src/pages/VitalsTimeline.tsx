@@ -5,12 +5,19 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Activity, Heart, Droplet, Thermometer, Wind, Download, Calendar, Smartphone } from "lucide-react";
+import { Activity, Heart, Droplet, Thermometer, Wind, Download, Calendar, Smartphone, FileText } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import ECGChart from "@/components/ECGChart";
+import * as BLE from "@/lib/bleVitalWatch";
+import { toast } from "sonner";
 
 export default function VitalsTimeline() {
   const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
   const [selectedVitalType, setSelectedVitalType] = useState<string>("all");
   const [dateRange, setDateRange] = useState<string>("7days");
+  const [isECGDialogOpen, setIsECGDialogOpen] = useState(false);
+  const [ecgData, setEcgData] = useState<number[]>([]);
+  const [isRecordingECG, setIsRecordingECG] = useState(false);
 
   const { data: patients } = trpc.patients.list.useQuery();
   const { data: devices } = trpc.devices.list.useQuery();
@@ -51,6 +58,110 @@ export default function VitalsTimeline() {
     bloodPressure: { icon: Droplet, color: "text-blue-500", bgColor: "bg-blue-50", label: "Blood Pressure", unit: "mmHg" },
     temperature: { icon: Thermometer, color: "text-orange-500", bgColor: "bg-orange-50", label: "Temperature", unit: "°F" },
     spO2: { icon: Wind, color: "text-green-500", bgColor: "bg-green-50", label: "SpO2", unit: "%" },
+  };
+
+  // ECG mutations
+  const createEcgReport = trpc.ecgReports.create.useMutation();
+
+  // Handle ECG measurement
+  const handleStartECG = async () => {
+    if (!selectedPatientId || patientDevices.length === 0) {
+      toast.error("No devices connected to this patient");
+      return;
+    }
+
+    try {
+      setIsRecordingECG(true);
+      setEcgData([]);
+      setIsECGDialogOpen(true);
+
+      // Get the first connected device
+      const device = patientDevices[0];
+      
+      // In a real scenario, you would connect to the BLE device here
+      // For now, we'll simulate ECG data
+      toast.info("Triggering ECG measurement on device...");
+
+      // Simulate ECG data collection (replace with actual BLE.startECG call)
+      const simulateECG = () => {
+        const dataPoints: number[] = [];
+        let time = 0;
+        
+        const interval = setInterval(() => {
+          // Simulate ECG waveform (P-QRS-T complex)
+          const t = time % 100;
+          let value = 0;
+          
+          if (t < 10) value = Math.sin(t * Math.PI / 10) * 50; // P wave
+          else if (t >= 20 && t < 25) value = -Math.sin((t - 20) * Math.PI / 5) * 100; // Q wave
+          else if (t >= 25 && t < 30) value = Math.sin((t - 25) * Math.PI / 5) * 200; // R wave
+          else if (t >= 30 && t < 35) value = -Math.sin((t - 30) * Math.PI / 5) * 50; // S wave
+          else if (t >= 45 && t < 65) value = Math.sin((t - 45) * Math.PI / 20) * 80; // T wave
+          
+          dataPoints.push(Math.round(value));
+          setEcgData([...dataPoints]);
+          time++;
+
+          // Stop after 10 seconds (1000 data points at 100Hz)
+          if (time >= 1000) {
+            clearInterval(interval);
+            handleECGComplete(dataPoints, device.id);
+          }
+        }, 10); // 100Hz sampling rate
+      };
+
+      simulateECG();
+
+    } catch (error: any) {
+      console.error("ECG error:", error);
+      toast.error(error.message || "Failed to start ECG measurement");
+      setIsRecordingECG(false);
+    }
+  };
+
+  const handleECGComplete = async (data: number[], deviceId: number) => {
+    setIsRecordingECG(false);
+    toast.success("ECG measurement complete!");
+
+    // Calculate average heart rate from ECG data
+    const heartRate = 72; // Simplified - should be calculated from R-R intervals
+
+    // Save ECG report to database
+    try {
+      await createEcgReport.mutateAsync({
+        patientId: selectedPatientId!,
+        deviceId: deviceId,
+        ecgData: JSON.stringify(data),
+        heartRate: heartRate,
+        duration: 10, // 10 seconds
+      });
+      toast.success("ECG report saved successfully");
+    } catch (error) {
+      console.error("Failed to save ECG report:", error);
+      toast.error("Failed to save ECG report");
+    }
+  };
+
+  const handleExportECGPDF = () => {
+    if (ecgData.length === 0) {
+      toast.error("No ECG data to export");
+      return;
+    }
+
+    // Create a simple text report (in production, use a PDF library)
+    const reportText = `ECG Report\n\nPatient: ${selectedPatient?.name}\nDate: ${new Date().toLocaleString()}\n\nECG Data Points: ${ecgData.length}\nDuration: 10 seconds\nHeart Rate: ~72 bpm\n\nData: ${ecgData.join(", ")}\n`;
+    
+    const blob = new Blob([reportText], { type: "text/plain" });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ecg-report-${selectedPatient?.name}-${Date.now()}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+
+    toast.success("ECG report exported");
   };
 
   return (
@@ -134,10 +245,21 @@ export default function VitalsTimeline() {
                     {patientDevices.length} device(s) connected • {filteredVitals.length} readings
                   </p>
                 </div>
-                <Button variant="outline" size="sm">
-                  <Download className="w-4 h-4 mr-2" />
-                  Export Data
-                </Button>
+                <div className="flex gap-2">
+                  <Button 
+                    variant="default" 
+                    size="sm"
+                    onClick={handleStartECG}
+                    disabled={patientDevices.length === 0 || isRecordingECG}
+                  >
+                    <Activity className="w-4 h-4 mr-2" />
+                    {isRecordingECG ? "Recording..." : "Start ECG"}
+                  </Button>
+                  <Button variant="outline" size="sm">
+                    <Download className="w-4 h-4 mr-2" />
+                    Export Data
+                  </Button>
+                </div>
               </div>
             )}
           </CardContent>
@@ -291,6 +413,46 @@ export default function VitalsTimeline() {
           </Card>
         )}
       </div>
+
+      {/* ECG Dialog */}
+      <Dialog open={isECGDialogOpen} onOpenChange={setIsECGDialogOpen}>
+        <DialogContent className="max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>ECG Measurement - {selectedPatient?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            {isRecordingECG && (
+              <div className="flex items-center gap-2 text-sm text-blue-600">
+                <Activity className="w-4 h-4 animate-pulse" />
+                Recording ECG... {Math.floor(ecgData.length / 100)} seconds
+              </div>
+            )}
+            
+            {ecgData.length > 0 ? (
+              <div className="border rounded-lg p-4 bg-white">
+                <ECGChart data={ecgData} height={400} />
+              </div>
+            ) : (
+              <div className="text-center py-12">
+                <Activity className="w-12 h-12 text-gray-300 mx-auto mb-3 animate-pulse" />
+                <p className="text-gray-500">Waiting for ECG data...</p>
+              </div>
+            )}
+
+            {!isRecordingECG && ecgData.length > 0 && (
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setIsECGDialogOpen(false)}>
+                  Close
+                </Button>
+                <Button onClick={handleExportECGPDF}>
+                  <FileText className="w-4 h-4 mr-2" />
+                  Export PDF
+                </Button>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }

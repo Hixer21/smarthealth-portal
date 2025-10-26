@@ -1,6 +1,6 @@
 import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users, patients, InsertPatient, devices, InsertDevice, vitals, InsertVital, alerts, InsertAlert } from "../drizzle/schema";
+import { InsertUser, users, patients, InsertPatient, devices, InsertDevice, vitals, InsertVital, alerts, InsertAlert, ecgReports, InsertEcgReport } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -267,7 +267,35 @@ export async function getAlertsByPatientId(patientId: number) {
 export async function resolveAlert(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.update(alerts).set({ isResolved: true, resolvedAt: new Date() }).where(eq(alerts.id, id));
+  await db.update(alerts).set({ resolvedAt: new Date() }).where(eq(alerts.id, id));
+}
+
+// ==================== ECG REPORTS ====================
+
+export async function createEcgReport(report: InsertEcgReport) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(ecgReports).values(report);
+  return Number(result[0].insertId);
+}
+
+export async function getAllEcgReports() {
+  const db = await getDb();
+  if (!db) return [];
+  return await db.select().from(ecgReports).orderBy(desc(ecgReports.timestamp));
+}
+
+export async function getEcgReportsByPatientId(patientId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return await db.select().from(ecgReports).where(eq(ecgReports.patientId, patientId)).orderBy(desc(ecgReports.timestamp));
+}
+
+export async function getEcgReportById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(ecgReports).where(eq(ecgReports.id, id)).limit(1);
+  return result[0];
 }
 
 // ==================== DASHBOARD STATS ====================

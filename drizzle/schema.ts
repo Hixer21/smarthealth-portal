@@ -102,3 +102,21 @@ export const alerts = mysqlTable("alerts", {
 
 export type Alert = typeof alerts.$inferSelect;
 export type InsertAlert = typeof alerts.$inferInsert;
+
+/**
+ * ECG Reports table - stores ECG measurement data
+ */
+export const ecgReports = mysqlTable("ecgReports", {
+  id: int("id").autoincrement().primaryKey(),
+  patientId: int("patientId").notNull(),
+  deviceId: int("deviceId").notNull(),
+  ecgData: text("ecgData").notNull(), // JSON string of ECG waveform data
+  heartRate: int("heartRate"),
+  duration: int("duration"), // Duration in seconds
+  timestamp: timestamp("timestamp").defaultNow().notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type EcgReport = typeof ecgReports.$inferSelect;
+export type InsertEcgReport = typeof ecgReports.$inferInsert;

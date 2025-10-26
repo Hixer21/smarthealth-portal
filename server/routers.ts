@@ -243,6 +243,38 @@ export const appRouter = router({
         return { success: true };
       }),
   }),
+
+  ecgReports: router({
+    list: publicProcedure.query(async () => {
+      return await db.getAllEcgReports();
+    }),
+
+    getByPatientId: publicProcedure
+      .input(z.object({ patientId: z.number() }))
+      .query(async ({ input }) => {
+        return await db.getEcgReportsByPatientId(input.patientId);
+      }),
+
+    getById: publicProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ input }) => {
+        return await db.getEcgReportById(input.id);
+      }),
+
+    create: publicProcedure
+      .input(z.object({
+        patientId: z.number(),
+        deviceId: z.number(),
+        ecgData: z.string(), // JSON string
+        heartRate: z.number().optional(),
+        duration: z.number().optional(),
+        notes: z.string().optional(),
+      }))
+      .mutation(async ({ input }) => {
+        const id = await db.createEcgReport(input);
+        return { id, success: true };
+      }),
+  }),
 });
 
 export type AppRouter = typeof appRouter;

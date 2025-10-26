@@ -29,6 +29,7 @@ export const COMMANDS = {
   MCU_RESET: 0x2e,
   SET_AUTO_HR_PERIOD: 0x2a,
   GET_AUTO_HR_PERIOD: 0x2b,
+  START_ECG: 0x90, // Trigger ECG measurement
 };
 
 export interface VitalWatchDevice {
@@ -287,6 +288,60 @@ export async function setTime(vitalDevice: VitalWatchDevice, date: Date = new Da
   ];
   
   await sendCommand(vitalDevice, COMMANDS.SET_TIME, payload);
+}
+
+/**
+ * Trigger ECG measurement
+ * The device will start ECG measurement and send back ECG data
+ */
+export async function startECG(
+  vitalDevice: VitalWatchDevice,
+  onECGData: (ecgData: number[]) => void,
+  onComplete: () => void
+): Promise<void> {
+  if (!vitalDevice.rxCharacteristic) {
+    throw new Error('Device not properly connected');
+  }
+
+  // Storage for ECG data packets
+  const ecgDataPoints: number[] = [];
+  let isReceivingECG = false;
+
+  // Listen for ECG data
+  const handleECGData = (event: any) => {
+    const value = event.target.value as DataView;
+    const cmd = value.getUint8(0);
+
+    // Check if this is ECG data response (0x90 or related)
+    if (cmd === 0x90 || cmd === 0x91) {
+      isReceivingECG = true;
+      
+      // Extract ECG data points from the packet
+      // Assuming each packet contains multiple ECG samples
+      for (let i = 1; i < 15; i += 2) {
+        const dataPoint = value.getInt16(i, true); // Little endian
+        if (dataPoint !== 0) {
+          ecgDataPoints.push(dataPoint);
+        }
+      }
+
+      // Call the callback with current data
+      onECGData([...ecgDataPoints]);
+    } else if (isReceivingECG && cmd !== 0x90 && cmd !== 0x91) {
+      // ECG measurement complete
+      isReceivingECG = false;
+      vitalDevice.rxCharacteristic?.removeEventListener('characteristicvaluechanged', handleECGData);
+      onComplete();
+    }
+  };
+
+  // Start listening
+  await vitalDevice.rxCharacteristic.startNotifications();
+  vitalDevice.rxCharacteristic.addEventListener('characteristicvaluechanged', handleECGData);
+
+  // Send START_ECG command
+  await sendCommand(vitalDevice, COMMANDS.START_ECG);
+  console.log('ECG measurement started');
 }
 
 /**
