@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc";
+import { useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -78,14 +79,28 @@ export default function Dashboard() {
   const { data: devices } = trpc.devices.list.useQuery();
   
   // Get vitals for all patients
+  // Fetch all vitals for all patients
+  const { data: allVitals, refetch: refetchVitals } = trpc.vitals.list.useQuery();
+
+  // Auto-refresh vitals every 5 seconds for real-time updates
+  useEffect(() => {
+    const interval = setInterval(() => {
+      refetchStats();
+      refetchVitals();
+    }, 5000); // 5 seconds
+    
+    return () => clearInterval(interval);
+  }, [refetchStats, refetchVitals]);
+
   const patientsWithVitals = patients?.map(patient => {
     const patientDevices = devices?.filter(d => d.patientId === patient.id) || [];
-    // In a real app, we'd fetch vitals here
-    // For now, we'll use mock data structure
+    // Get vitals for this specific patient
+    const patientVitals = allVitals?.filter(v => v.patientId === patient.id) || [];
+    
     return {
       ...patient,
       devices: patientDevices,
-      vitals: [], // TODO: Fetch real vitals
+      vitals: patientVitals,
       dangerLevel: "safe" as "safe" | "warning" | "critical"
     };
   }) || [];
@@ -230,56 +245,104 @@ export default function Dashboard() {
                       </div>
                     )}
 
-                    {/* Vital Signs Grid */}
-                    <div className="grid grid-cols-2 gap-3">
-                      {/* Heart Rate */}
-                      <div className="flex items-center gap-2 p-2 bg-red-50 rounded-lg">
-                        <Heart className="w-4 h-4 text-red-500" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs text-gray-600">Heart Rate</p>
-                          <p className="text-sm font-semibold truncate">
-                            {(patient.vitals as any[]).find((v: any) => v.vitalType === 'heartRate')?.value || '--'}
-                            <span className="text-xs font-normal ml-1">bpm</span>
-                          </p>
-                        </div>
+                    {/* Vital Signs Grid or No Device Message */}
+                    {patient.devices.length === 0 ? (
+                      <div className="text-center py-6 bg-gray-50 rounded-lg">
+                        <Smartphone className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                        <p className="text-sm text-gray-500">No devices assigned</p>
+                        <p className="text-xs text-gray-400 mt-1">Assign a device to start monitoring vitals</p>
                       </div>
+                    ) : patient.vitals.length === 0 ? (
+                      <div className="text-center py-6 bg-gray-50 rounded-lg">
+                        <Activity className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                        <p className="text-sm text-gray-500">No vitals data yet</p>
+                        <p className="text-xs text-gray-400 mt-1">Waiting for device to send data...</p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-3">
+                        {/* Get latest vital for each type */}
+                        {(() => {
+                          const latestVitals = patient.vitals.reduce((acc: any, vital: any) => {
+                            if (!acc[vital.vitalType] || new Date(vital.timestamp) > new Date(acc[vital.vitalType].timestamp)) {
+                              acc[vital.vitalType] = vital;
+                            }
+                            return acc;
+                          }, {});
 
-                      {/* Blood Pressure */}
-                      <div className="flex items-center gap-2 p-2 bg-blue-50 rounded-lg">
-                        <Droplet className="w-4 h-4 text-blue-500" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs text-gray-600">Blood Pressure</p>
-                          <p className="text-sm font-semibold truncate">
-                            {(patient.vitals as any[]).find((v: any) => v.vitalType === 'bloodPressure')?.value || '--'}
-                            <span className="text-xs font-normal ml-1">mmHg</span>
-                          </p>
-                        </div>
-                      </div>
+                          return (
+                            <>
+                              {/* Heart Rate */}
+                              <div className="flex items-center gap-2 p-2 bg-red-50 rounded-lg">
+                                <Heart className="w-4 h-4 text-red-500" />
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-xs text-gray-600">Heart Rate</p>
+                                  <p className="text-sm font-semibold truncate">
+                                    {latestVitals.heartRate?.value || '--'}
+                                    <span className="text-xs font-normal ml-1">bpm</span>
+                                  </p>
+                                  {latestVitals.heartRate && (
+                                    <p className="text-xs text-gray-400">
+                                      {new Date(latestVitals.heartRate.timestamp).toLocaleTimeString()}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
 
-                      {/* Temperature */}
-                      <div className="flex items-center gap-2 p-2 bg-orange-50 rounded-lg">
-                        <Thermometer className="w-4 h-4 text-orange-500" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs text-gray-600">Temperature</p>
-                          <p className="text-sm font-semibold truncate">
-                            {(patient.vitals as any[]).find((v: any) => v.vitalType === 'temperature')?.value || '--'}
-                            <span className="text-xs font-normal ml-1">°F</span>
-                          </p>
-                        </div>
-                      </div>
+                              {/* Blood Pressure */}
+                              <div className="flex items-center gap-2 p-2 bg-blue-50 rounded-lg">
+                                <Droplet className="w-4 h-4 text-blue-500" />
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-xs text-gray-600">Blood Pressure</p>
+                                  <p className="text-sm font-semibold truncate">
+                                    {latestVitals.bloodPressure?.value || '--'}
+                                    <span className="text-xs font-normal ml-1">mmHg</span>
+                                  </p>
+                                  {latestVitals.bloodPressure && (
+                                    <p className="text-xs text-gray-400">
+                                      {new Date(latestVitals.bloodPressure.timestamp).toLocaleTimeString()}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
 
-                      {/* SpO2 */}
-                      <div className="flex items-center gap-2 p-2 bg-green-50 rounded-lg">
-                        <Wind className="w-4 h-4 text-green-500" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs text-gray-600">SpO2</p>
-                          <p className="text-sm font-semibold truncate">
-                            {(patient.vitals as any[]).find((v: any) => v.vitalType === 'spO2')?.value || '--'}
-                            <span className="text-xs font-normal ml-1">%</span>
-                          </p>
-                        </div>
+                              {/* Temperature */}
+                              <div className="flex items-center gap-2 p-2 bg-orange-50 rounded-lg">
+                                <Thermometer className="w-4 h-4 text-orange-500" />
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-xs text-gray-600">Temperature</p>
+                                  <p className="text-sm font-semibold truncate">
+                                    {latestVitals.temperature?.value || '--'}
+                                    <span className="text-xs font-normal ml-1">°F</span>
+                                  </p>
+                                  {latestVitals.temperature && (
+                                    <p className="text-xs text-gray-400">
+                                      {new Date(latestVitals.temperature.timestamp).toLocaleTimeString()}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* SpO2 */}
+                              <div className="flex items-center gap-2 p-2 bg-green-50 rounded-lg">
+                                <Wind className="w-4 h-4 text-green-500" />
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-xs text-gray-600">SpO2</p>
+                                  <p className="text-sm font-semibold truncate">
+                                    {latestVitals.spO2?.value || '--'}
+                                    <span className="text-xs font-normal ml-1">%</span>
+                                  </p>
+                                  {latestVitals.spO2 && (
+                                    <p className="text-xs text-gray-400">
+                                      {new Date(latestVitals.spO2.timestamp).toLocaleTimeString()}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            </>
+                          );
+                        })()}
                       </div>
-                    </div>
+                    )}
 
                     {/* Device Info */}
                     <div className="flex items-center gap-2 text-sm text-gray-600 pt-2 border-t">

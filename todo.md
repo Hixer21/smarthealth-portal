@@ -118,3 +118,14 @@
 - [x] Test complete flow: device assignment → data collection → patient history
 - [x] Create device monitoring manager for automatic data collection
 
+
+
+
+## Real-Time Vitals Display Fix
+- [x] Show real-time vitals on patient cards only if device is assigned
+- [x] Display "No vitals available" message when patient has no assigned devices
+- [x] Auto-refresh vitals display when new data arrives from BLE devices (every 5 seconds)
+- [x] Ensure each patient only sees vitals from their own assigned devices
+- [x] Show latest vital values with timestamps
+- [x] Display different messages for no devices vs no data yet
+
