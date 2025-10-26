@@ -9,12 +9,15 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { UserPlus, Search, Users, Activity, AlertTriangle } from "lucide-react";
+import { UserPlus, Search, Users, Activity, AlertTriangle, Smartphone, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 
 export default function Patients() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [isManageDevicesOpen, setIsManageDevicesOpen] = useState(false);
+  const [selectedPatient, setSelectedPatient] = useState<any>(null);
   
   const { data: patients, refetch } = trpc.patients.list.useQuery();
   const { data: allDevices } = trpc.devices.list.useQuery();
@@ -289,8 +292,8 @@ export default function Patients() {
                         {patient.status.charAt(0).toUpperCase() + patient.status.slice(1)}
                       </span>
                       <Button variant="outline" size="sm" onClick={() => {
-                        // TODO: Open patient details dialog with device management
-                        toast.info("Patient details coming soon");
+                        setSelectedPatient(patient);
+                        setIsManageDevicesOpen(true);
                       }}>
                         Manage Devices
                       </Button>
@@ -316,7 +319,136 @@ export default function Patients() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Manage Devices Dialog */}
+      <Dialog open={isManageDevicesOpen} onOpenChange={setIsManageDevicesOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Manage Devices - {selectedPatient?.name}</DialogTitle>
+          </DialogHeader>
+          <ManageDevicesContent 
+            patient={selectedPatient}
+            allDevices={allDevices || []}
+            onClose={() => {
+              setIsManageDevicesOpen(false);
+              refetch();
+            }}
+          />
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
+  );
+}
+
+// Manage Devices Dialog Content Component
+function ManageDevicesContent({ patient, allDevices, onClose }: { patient: any, allDevices: any[], onClose: () => void }) {
+  const assignDevice = trpc.devices.assignToPatient.useMutation();
+  const utils = trpc.useUtils();
+
+  if (!patient) return null;
+
+  const patientDevices = allDevices.filter(d => d.patientId === patient.id);
+  const availableDevices = allDevices.filter(d => !d.patientId);
+
+  const handleAssignDevice = async (deviceId: number) => {
+    try {
+      await assignDevice.mutateAsync({ deviceId, patientId: patient.id });
+      toast.success("Device assigned successfully");
+      utils.devices.list.invalidate();
+      utils.patients.list.invalidate();
+    } catch (error) {
+      toast.error("Failed to assign device");
+    }
+  };
+
+  const handleRemoveDevice = async (deviceId: number) => {
+    try {
+      await assignDevice.mutateAsync({ deviceId, patientId: null });
+      toast.success("Device removed successfully");
+      utils.devices.list.invalidate();
+      utils.patients.list.invalidate();
+    } catch (error) {
+      toast.error("Failed to remove device");
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Currently Assigned Devices */}
+      <div>
+        <h3 className="text-lg font-semibold mb-3">Assigned Devices ({patientDevices.length})</h3>
+        {patientDevices.length > 0 ? (
+          <div className="space-y-2">
+            {patientDevices.map((device) => (
+              <div key={device.id} className="flex items-center justify-between p-3 border rounded-lg">
+                <div className="flex items-center gap-3">
+                  <Smartphone className="w-5 h-5 text-blue-500" />
+                  <div>
+                    <p className="font-medium">{device.deviceName}</p>
+                    <p className="text-sm text-gray-500">{device.deviceId}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant={device.connectionStatus === "connected" ? "default" : "secondary"}>
+                    {device.connectionStatus}
+                  </Badge>
+                  <Button 
+                    variant="destructive" 
+                    size="sm"
+                    onClick={() => handleRemoveDevice(device.id)}
+                  >
+                    <X className="w-4 h-4 mr-1" />
+                    Remove
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-8 border rounded-lg bg-gray-50">
+            <Smartphone className="w-12 h-12 text-gray-300 mx-auto mb-2" />
+            <p className="text-gray-500">No devices assigned</p>
+          </div>
+        )}
+      </div>
+
+      {/* Available Devices */}
+      <div>
+        <h3 className="text-lg font-semibold mb-3">Available Devices ({availableDevices.length})</h3>
+        {availableDevices.length > 0 ? (
+          <div className="space-y-2 max-h-64 overflow-y-auto">
+            {availableDevices.map((device) => (
+              <div key={device.id} className="flex items-center justify-between p-3 border rounded-lg">
+                <div className="flex items-center gap-3">
+                  <Smartphone className="w-5 h-5 text-gray-400" />
+                  <div>
+                    <p className="font-medium">{device.deviceName}</p>
+                    <p className="text-sm text-gray-500">{device.deviceId}</p>
+                  </div>
+                </div>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => handleAssignDevice(device.id)}
+                >
+                  Assign
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-8 border rounded-lg bg-gray-50">
+            <Smartphone className="w-12 h-12 text-gray-300 mx-auto mb-2" />
+            <p className="text-gray-500">No available devices</p>
+            <p className="text-sm text-gray-400 mt-1">All devices are assigned or register new devices</p>
+          </div>
+        )}
+      </div>
+
+      <div className="flex justify-end pt-4 border-t">
+        <Button onClick={onClose}>Done</Button>
+      </div>
+    </div>
   );
 }
 

@@ -70,3 +70,13 @@
 ## Latest Feature Request
 - [x] Display all vital signs (Heart Rate, Blood Pressure, Temperature, SpO2) on patient cards in dashboard
 
+
+
+
+## New Features - Device Management & BLE Data
+- [x] Create Manage Devices dialog for patients to assign/remove devices
+- [x] Implement real-time BLE data reading from Vital Watch
+- [x] Parse BLE packets according to protocol and store vitals in database
+- [x] Auto-update dashboard when new vitals are received
+- [x] Add connection status monitoring for devices
+
