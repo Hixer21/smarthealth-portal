@@ -1,0 +1,284 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import DashboardLayout from "@/components/DashboardLayout";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Smartphone, Bluetooth, Search, Battery, Wifi, WifiOff, Plus } from "lucide-react";
+import { toast } from "sonner";
+import * as BLE from "@/lib/bleVitalWatch";
+
+export default function Devices() {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isScanning, setIsScanning] = useState(false);
+  const [scannedDevice, setScannedDevice] = useState<BluetoothDevice | null>(null);
+  
+  const { data: devices, refetch } = trpc.devices.list.useQuery();
+  const createDevice = trpc.devices.create.useMutation({
+    onSuccess: () => {
+      toast.success("Device registered successfully");
+      refetch();
+    },
+    onError: (error) => {
+      toast.error("Failed to register device: " + error.message);
+    },
+  });
+
+  const handleScan = async () => {
+    setIsScanning(true);
+    try {
+      const device = await BLE.scanForDevices();
+      setScannedDevice(device);
+      toast.success(`Found device: ${device.name}`);
+      
+      // Auto-connect and register
+      const vitalDevice = await BLE.connectDevice(device);
+      const mac = await BLE.readMacAddress(vitalDevice);
+      const battery = await BLE.readBattery(vitalDevice);
+      const version = await BLE.readVersion(vitalDevice);
+      
+      // Register device in database
+      createDevice.mutate({
+        deviceId: mac,
+        deviceName: device.name || "Unknown Device",
+        firmwareVersion: version,
+        batteryLevel: battery,
+        connectionStatus: "connected",
+      });
+      
+      BLE.disconnectDevice(vitalDevice);
+    } catch (error: any) {
+      if (error.message.includes("User cancelled")) {
+        toast.info("Device scan cancelled");
+      } else {
+        toast.error("Failed to scan: " + error.message);
+      }
+    } finally {
+      setIsScanning(false);
+    }
+  };
+
+  const filteredDevices = devices?.filter((device) =>
+    device.deviceName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    device.deviceId.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const connectedCount = devices?.filter(d => d.connectionStatus === "connected").length || 0;
+  const lowBatteryCount = devices?.filter(d => (d.batteryLevel || 0) < 20).length || 0;
+
+  return (
+    <DashboardLayout>
+      <div className="p-6 space-y-6">
+        {/* Header */}
+        <div>
+          <h1 className="text-3xl font-bold">Device Management</h1>
+          <p className="text-gray-500 mt-1">Manage Bluetooth monitoring devices and their connections</p>
+        </div>
+
+        {/* Tabs */}
+        <Tabs defaultValue="scanner" className="space-y-4">
+          <TabsList>
+            <TabsTrigger value="scanner" className="gap-2">
+              <Bluetooth className="w-4 h-4" />
+              Device Scanner
+            </TabsTrigger>
+            <TabsTrigger value="registry" className="gap-2">
+              <Smartphone className="w-4 h-4" />
+              Device Registry
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Scanner Tab */}
+          <TabsContent value="scanner" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <Bluetooth className="w-5 h-5 text-blue-500" />
+                  <CardTitle>Device Scanner</CardTitle>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between p-4 bg-blue-50 rounded-lg">
+                  <div className="flex-1">
+                    <p className="font-medium">
+                      {scannedDevice ? `Connected: ${scannedDevice.name}` : "0 connected"}
+                    </p>
+                    <p className="text-sm text-gray-600 mt-1">
+                      Supported: Heart Rate, Blood Pressure, Pulse Oximeters, Thermometers
+                    </p>
+                  </div>
+                  <Button onClick={handleScan} disabled={isScanning}>
+                    <Bluetooth className="w-4 h-4 mr-2" />
+                    {isScanning ? "Scanning..." : "Scan for Devices"}
+                  </Button>
+                </div>
+
+                {/* Instructions */}
+                <div className="space-y-3">
+                  <h3 className="font-semibold">How to Connect Medical Devices</h3>
+                  <ol className="space-y-2 text-sm text-gray-600">
+                    <li className="flex gap-2">
+                      <span className="font-semibold text-blue-600">1.</span>
+                      <span><strong>Prepare your device:</strong> Put your medical device in pairing/discovery mode (refer to device manual)</span>
+                    </li>
+                    <li className="flex gap-2">
+                      <span className="font-semibold text-blue-600">2.</span>
+                      <span><strong>Scan:</strong> Click "Scan for Devices" to search for nearby compatible devices</span>
+                    </li>
+                    <li className="flex gap-2">
+                      <span className="font-semibold text-blue-600">3.</span>
+                      <span><strong>Connect:</strong> Select your device from the list and click "Connect"</span>
+                    </li>
+                    <li className="flex gap-2">
+                      <span className="font-semibold text-blue-600">4.</span>
+                      <span><strong>Allow permissions:</strong> Grant Bluetooth permissions when prompted by your browser</span>
+                    </li>
+                    <li className="flex gap-2">
+                      <span className="font-semibold text-blue-600">5.</span>
+                      <span><strong>Start monitoring:</strong> Your device will begin transmitting vital data automatically</span>
+                    </li>
+                  </ol>
+
+                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg mt-4">
+                    <p className="text-sm text-blue-800">
+                      <strong>Requirements:</strong>
+                    </p>
+                    <ul className="text-sm text-blue-700 mt-2 space-y-1">
+                      <li>• HTTPS connection</li>
+                      <li>• Compatible browser (Chrome, Edge, Opera)</li>
+                      <li>• Bluetooth enabled on your device</li>
+                    </ul>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Registry Tab */}
+          <TabsContent value="registry" className="space-y-4">
+            {/* Stats */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-medium text-gray-500">Total Devices</CardTitle>
+                  <Smartphone className="w-4 h-4 text-gray-400" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{devices?.length || 0}</div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-medium text-gray-500">Connected</CardTitle>
+                  <Wifi className="w-4 h-4 text-gray-400" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold text-green-600">{connectedCount}</div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-medium text-gray-500">Low Battery</CardTitle>
+                  <Battery className="w-4 h-4 text-gray-400" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold text-red-600">{lowBatteryCount}</div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-medium text-gray-500">Avg Battery</CardTitle>
+                  <Battery className="w-4 h-4 text-gray-400" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">0%</div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Search */}
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+              <Input
+                placeholder="Search devices by name, ID, or type..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+
+            {/* Devices List */}
+            <Card>
+              <CardContent className="pt-6">
+                {filteredDevices && filteredDevices.length > 0 ? (
+                  <div className="space-y-2">
+                    {filteredDevices.map((device) => (
+                      <div
+                        key={device.id}
+                        className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50 transition-colors"
+                      >
+                        <div className="flex items-center gap-4">
+                          <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
+                            <Smartphone className="w-6 h-6 text-blue-600" />
+                          </div>
+                          <div>
+                            <h3 className="font-semibold">{device.deviceName}</h3>
+                            <p className="text-sm text-gray-500">
+                              {device.deviceType} • {device.deviceId}
+                            </p>
+                            {device.firmwareVersion && (
+                              <p className="text-xs text-gray-400">v{device.firmwareVersion}</p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <div className="text-right">
+                            <div className="flex items-center gap-2">
+                              {device.connectionStatus === "connected" ? (
+                                <Wifi className="w-4 h-4 text-green-500" />
+                              ) : (
+                                <WifiOff className="w-4 h-4 text-gray-400" />
+                              )}
+                              <Badge variant={device.connectionStatus === "connected" ? "default" : "secondary"}>
+                                {device.connectionStatus}
+                              </Badge>
+                            </div>
+                            <div className="flex items-center gap-1 mt-1 text-sm text-gray-500">
+                              <Battery className="w-4 h-4" />
+                              {device.batteryLevel || 0}%
+                            </div>
+                          </div>
+                          <Button variant="outline" size="sm">
+                            Manage
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-12">
+                    <Smartphone className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                    <p className="text-gray-500">No devices found</p>
+                    <p className="text-sm text-gray-400 mt-1">
+                      Get started by adding your first monitoring device.
+                    </p>
+                    <Button className="mt-4" onClick={() => document.querySelector<HTMLButtonElement>('[value="scanner"]')?.click()}>
+                      <Plus className="w-4 h-4 mr-2" />
+                      Add Device
+                    </Button>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </DashboardLayout>
+  );
+}
+

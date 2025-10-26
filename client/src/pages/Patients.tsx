@@ -1,0 +1,257 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import DashboardLayout from "@/components/DashboardLayout";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { UserPlus, Search, Users, Activity, AlertTriangle } from "lucide-react";
+import { toast } from "sonner";
+
+export default function Patients() {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  
+  const { data: patients, refetch } = trpc.patients.list.useQuery();
+  const createPatient = trpc.patients.create.useMutation({
+    onSuccess: () => {
+      toast.success("Patient added successfully");
+      refetch();
+      setIsAddDialogOpen(false);
+    },
+    onError: (error) => {
+      toast.error("Failed to add patient: " + error.message);
+    },
+  });
+
+  const filteredPatients = patients?.filter((patient) =>
+    patient.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    patient.email?.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    
+    createPatient.mutate({
+      name: formData.get("name") as string,
+      age: formData.get("age") ? parseInt(formData.get("age") as string) : undefined,
+      gender: formData.get("gender") as "male" | "female" | "other" | undefined,
+      email: formData.get("email") as string || undefined,
+      phone: formData.get("phone") as string || undefined,
+      address: formData.get("address") as string || undefined,
+      medicalHistory: formData.get("medicalHistory") as string || undefined,
+    });
+  };
+
+  const activeCount = patients?.filter(p => p.status === "active").length || 0;
+  const criticalCount = patients?.filter(p => p.status === "critical").length || 0;
+
+  return (
+    <DashboardLayout>
+      <div className="p-6 space-y-6">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold">Patient Management</h1>
+            <p className="text-gray-500 mt-1">Manage patient profiles and monitoring settings</p>
+          </div>
+          <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <UserPlus className="w-4 h-4 mr-2" />
+                Add Patient
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Add New Patient</DialogTitle>
+              </DialogHeader>
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="name">Name *</Label>
+                    <Input id="name" name="name" required />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="age">Age</Label>
+                    <Input id="age" name="age" type="number" />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="gender">Gender</Label>
+                    <Select name="gender">
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select gender" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="male">Male</SelectItem>
+                        <SelectItem value="female">Female</SelectItem>
+                        <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="email">Email</Label>
+                    <Input id="email" name="email" type="email" />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="phone">Phone</Label>
+                    <Input id="phone" name="phone" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="address">Address</Label>
+                    <Input id="address" name="address" />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="medicalHistory">Medical History</Label>
+                  <Textarea id="medicalHistory" name="medicalHistory" rows={3} />
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" onClick={() => setIsAddDialogOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={createPatient.isPending}>
+                    {createPatient.isPending ? "Adding..." : "Add Patient"}
+                  </Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </div>
+
+        {/* Stats */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-gray-500">Total Patients</CardTitle>
+              <Users className="w-4 h-4 text-gray-400" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{patients?.length || 0}</div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-gray-500">Active Monitoring</CardTitle>
+              <Activity className="w-4 h-4 text-gray-400" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-green-600">{activeCount}</div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-gray-500">Critical Status</CardTitle>
+              <AlertTriangle className="w-4 h-4 text-gray-400" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-red-600">{criticalCount}</div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-gray-500">Avg Age</CardTitle>
+              <Users className="w-4 h-4 text-gray-400" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">0</div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Search */}
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+          <Input
+            placeholder="Search patients by name or ID..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-10"
+          />
+        </div>
+
+        {/* Patients List */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Patients ({filteredPatients?.length || 0})</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {filteredPatients && filteredPatients.length > 0 ? (
+              <div className="space-y-2">
+                {filteredPatients.map((patient) => (
+                  <div
+                    key={patient.id}
+                    className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50 transition-colors"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
+                        <span className="text-blue-600 font-semibold text-lg">
+                          {patient.name.charAt(0).toUpperCase()}
+                        </span>
+                      </div>
+                      <div>
+                        <h3 className="font-semibold">{patient.name}</h3>
+                        <p className="text-sm text-gray-500">
+                          {patient.age ? `${patient.age} years old` : "Age not specified"} • {patient.gender || "Gender not specified"}
+                        </p>
+                        {patient.email && (
+                          <p className="text-xs text-gray-400">{patient.email}</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-medium ${
+                          patient.status === "active"
+                            ? "bg-green-100 text-green-700"
+                            : patient.status === "critical"
+                            ? "bg-red-100 text-red-700"
+                            : "bg-gray-100 text-gray-700"
+                        }`}
+                      >
+                        {patient.status.charAt(0).toUpperCase() + patient.status.slice(1)}
+                      </span>
+                      <Button variant="outline" size="sm">
+                        View Details
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-12">
+                <Users className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                <p className="text-gray-500">
+                  {searchQuery ? "No patients found" : "No patients found"}
+                </p>
+                <p className="text-sm text-gray-400 mt-1">
+                  Get started by adding your first patient.
+                </p>
+                <Button className="mt-4" onClick={() => setIsAddDialogOpen(true)}>
+                  <UserPlus className="w-4 h-4 mr-2" />
+                  Add Patient
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </DashboardLayout>
+  );
+}
+

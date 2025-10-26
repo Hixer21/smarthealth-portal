@@ -1,0 +1,49 @@
+# SmartHealth Portal TODO
+
+## Database Schema & Backend API
+- [x] Create database schema for patients, devices, vitals, and alerts
+- [x] Configure MongoDB connection using provided connection string
+- [x] Build patient management API (CRUD operations)
+- [x] Build device management API (CRUD operations)
+- [x] Build vitals data storage and retrieval API
+- [x] Build alerts management API
+
+## BLE Integration
+- [x] Implement Web Bluetooth API scanner for Vital Watch devices
+- [x] Implement 16-byte packet protocol with CRC validation
+- [x] Implement device connection and pairing logic
+- [x] Implement real-time vitals reading (Heart Rate, Blood Pressure, Temperature, SpO2)
+- [ ] Implement automatic device registration to database
+- [x] Handle device battery status monitoring
+
+## Frontend Pages
+- [x] Dashboard page with live vital signs cards
+- [x] Patient Management page with search and add patient functionality
+- [x] Device Management page with BLE scanner and device registry
+- [x] Device Scanner tab with "Scan for Devices" button
+- [x] Device Registry tab showing all registered devices
+- [ ] Vitals Timeline page with interactive charts and filters
+- [ ] Alerts page (if needed)
+- [ ] Reports page (if needed)
+- [ ] Settings page (if needed)
+
+## Device-Patient Assignment
+- [ ] Create UI to assign devices to patients
+- [ ] Create UI to view all devices and their assignments
+- [ ] Create UI to reassign or remove device assignments
+- [ ] Show device list when adding/editing patients
+
+## Real-time Features
+- [ ] Implement WebSocket/polling for real-time dashboard updates
+- [ ] Auto-refresh vital signs when new data arrives
+- [ ] Show connection status indicators
+- [ ] Handle device disconnection gracefully
+
+## UI/UX
+- [ ] Implement sidebar navigation matching screenshots
+- [ ] Implement dashboard cards with statistics
+- [ ] Implement live vital signs cards with progress bars
+- [ ] Implement responsive design
+- [ ] Add loading states and error handling
+- [ ] Add empty states for no data scenarios
+
