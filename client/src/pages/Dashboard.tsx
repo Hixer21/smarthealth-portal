@@ -218,7 +218,7 @@ export default function Dashboard() {
                   <CardContent className="space-y-3">
                     {/* Danger Signals */}
                     {patient.dangerSignals.length > 0 && (
-                      <div className="space-y-1">
+                      <div className="space-y-1 pb-3 border-b">
                         {patient.dangerSignals.map((signal, idx) => (
                           <div key={idx} className={`flex items-center gap-2 text-sm ${
                             signal.type === "critical" ? "text-red-600" : "text-yellow-600"
@@ -230,14 +230,65 @@ export default function Dashboard() {
                       </div>
                     )}
 
+                    {/* Vital Signs Grid */}
+                    <div className="grid grid-cols-2 gap-3">
+                      {/* Heart Rate */}
+                      <div className="flex items-center gap-2 p-2 bg-red-50 rounded-lg">
+                        <Heart className="w-4 h-4 text-red-500" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs text-gray-600">Heart Rate</p>
+                          <p className="text-sm font-semibold truncate">
+                            {(patient.vitals as any[]).find((v: any) => v.vitalType === 'heartRate')?.value || '--'}
+                            <span className="text-xs font-normal ml-1">bpm</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Blood Pressure */}
+                      <div className="flex items-center gap-2 p-2 bg-blue-50 rounded-lg">
+                        <Droplet className="w-4 h-4 text-blue-500" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs text-gray-600">Blood Pressure</p>
+                          <p className="text-sm font-semibold truncate">
+                            {(patient.vitals as any[]).find((v: any) => v.vitalType === 'bloodPressure')?.value || '--'}
+                            <span className="text-xs font-normal ml-1">mmHg</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Temperature */}
+                      <div className="flex items-center gap-2 p-2 bg-orange-50 rounded-lg">
+                        <Thermometer className="w-4 h-4 text-orange-500" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs text-gray-600">Temperature</p>
+                          <p className="text-sm font-semibold truncate">
+                            {(patient.vitals as any[]).find((v: any) => v.vitalType === 'temperature')?.value || '--'}
+                            <span className="text-xs font-normal ml-1">°F</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* SpO2 */}
+                      <div className="flex items-center gap-2 p-2 bg-green-50 rounded-lg">
+                        <Wind className="w-4 h-4 text-green-500" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs text-gray-600">SpO2</p>
+                          <p className="text-sm font-semibold truncate">
+                            {(patient.vitals as any[]).find((v: any) => v.vitalType === 'spO2')?.value || '--'}
+                            <span className="text-xs font-normal ml-1">%</span>
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
                     {/* Device Info */}
-                    <div className="flex items-center gap-2 text-sm text-gray-600">
+                    <div className="flex items-center gap-2 text-sm text-gray-600 pt-2 border-t">
                       <Smartphone className="w-4 h-4" />
                       <span>{patient.devices.length} device(s) connected</span>
                     </div>
 
                     {/* Status */}
-                    <div className="flex items-center justify-between pt-2 border-t">
+                    <div className="flex items-center justify-between">
                       <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                         patient.status === "active" ? "bg-green-100 text-green-700" :
                         patient.status === "critical" ? "bg-red-100 text-red-700" :
@@ -246,7 +297,7 @@ export default function Dashboard() {
                         {patient.status.toUpperCase()}
                       </span>
                       <Button variant="outline" size="sm" onClick={() => navigate(`/vitals-timeline?patient=${patient.id}`)}>
-                        View Vitals
+                        View Timeline
                       </Button>
                     </div>
                   </CardContent>

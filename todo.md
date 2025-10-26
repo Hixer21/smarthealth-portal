@@ -65,3 +65,8 @@
 - [x] Create Vitals Timeline page showing patients with their devices and real-time vitals
 - [x] Display patient-specific vital signs on dashboard cards
 
+
+
+## Latest Feature Request
+- [x] Display all vital signs (Heart Rate, Blood Pressure, Temperature, SpO2) on patient cards in dashboard
+
