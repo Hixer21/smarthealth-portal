@@ -9,9 +9,175 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Smartphone, Bluetooth, Search, Battery, Wifi, WifiOff, Plus, AlertCircle, Trash2 } from "lucide-react";
+import { Smartphone, Bluetooth, Search, Battery, Wifi, WifiOff, Plus, AlertCircle, Trash2, Activity, Heart, Thermometer, Droplets } from "lucide-react";
 import { toast } from "sonner";
 import * as BLE from "@/lib/bleVitalWatch";
+
+// Device Item Component with Live Vitals Display
+function DeviceItemWithVitals({ device, onDelete }: { device: any; onDelete: (device: any) => void }) {
+  const [vitals, setVitals] = useState<any>(null);
+  const [isTestingConnection, setIsTestingConnection] = useState(false);
+  const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
+
+  // Fetch latest vitals for this device
+  const { data: latestVitals } = trpc.vitals.getByDeviceId.useQuery(
+    { deviceId: device.id, limit: 1 },
+    { refetchInterval: 5000 } // Refresh every 5 seconds
+  );
+
+  useEffect(() => {
+    if (latestVitals && latestVitals.length > 0) {
+      setVitals(latestVitals[0]);
+      setLastUpdate(new Date(latestVitals[0].timestamp));
+    }
+  }, [latestVitals]);
+
+  const testConnection = async () => {
+    setIsTestingConnection(true);
+    try {
+      // Scan and connect to device
+      const bleDevice = await BLE.scanForDevices();
+      const connection = await BLE.connectDevice(bleDevice);
+      
+      // Try to read vitals
+      toast.info("Reading vitals from device...");
+      
+      // Read battery
+      const battery = await BLE.readBattery({
+        device: bleDevice,
+        txCharacteristic: connection.txCharacteristic,
+        rxCharacteristic: connection.rxCharacteristic
+      });
+      
+      // Try to read blood oxygen
+      try {
+        const spO2Data = await BLE.readBloodOxygen({
+          device: bleDevice,
+          txCharacteristic: connection.txCharacteristic,
+          rxCharacteristic: connection.rxCharacteristic
+        });
+        
+        toast.success(`Device connected! Battery: ${battery}%, SpO2: ${spO2Data.spO2}%`);
+        setVitals({ ...vitals, spO2: spO2Data.spO2, battery });
+        setLastUpdate(new Date());
+      } catch (error) {
+        toast.success(`Device connected! Battery: ${battery}%`);
+        setVitals({ ...vitals, battery });
+        setLastUpdate(new Date());
+      }
+      
+      // Disconnect
+      if (connection.server?.connected) {
+        connection.server?.disconnect();
+      }
+    } catch (error: any) {
+      toast.error("Connection test failed: " + error.message);
+    } finally {
+      setIsTestingConnection(false);
+    }
+  };
+
+  return (
+    <div className="p-4 border rounded-lg hover:bg-gray-50 transition-colors">
+      <div className="flex items-start justify-between">
+        {/* Device Info */}
+        <div className="flex items-start gap-4 flex-1">
+          <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center flex-shrink-0">
+            <Smartphone className="w-6 h-6 text-blue-600" />
+          </div>
+          <div className="flex-1">
+            <h3 className="font-semibold">{device.deviceName}</h3>
+            <p className="text-sm text-gray-500">
+              {device.deviceType} • {device.deviceId}
+            </p>
+            {device.firmwareVersion && (
+              <p className="text-xs text-gray-400">v{device.firmwareVersion}</p>
+            )}
+            
+            {/* Live Vitals Display */}
+            {vitals && (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {vitals.heartRate && (
+                  <div className="flex items-center gap-1 text-sm">
+                    <Heart className="w-4 h-4 text-red-500" />
+                    <span className="font-medium">{vitals.heartRate}</span>
+                    <span className="text-gray-500">bpm</span>
+                  </div>
+                )}
+                {vitals.temperature && (
+                  <div className="flex items-center gap-1 text-sm">
+                    <Thermometer className="w-4 h-4 text-orange-500" />
+                    <span className="font-medium">{vitals.temperature}</span>
+                    <span className="text-gray-500">°C</span>
+                  </div>
+                )}
+                {vitals.spO2 && (
+                  <div className="flex items-center gap-1 text-sm">
+                    <Activity className="w-4 h-4 text-blue-500" />
+                    <span className="font-medium">{vitals.spO2}</span>
+                    <span className="text-gray-500">%</span>
+                  </div>
+                )}
+                {vitals.bloodPressureSystolic && vitals.bloodPressureDiastolic && (
+                  <div className="flex items-center gap-1 text-sm">
+                    <Droplets className="w-4 h-4 text-purple-500" />
+                    <span className="font-medium">{vitals.bloodPressureSystolic}/{vitals.bloodPressureDiastolic}</span>
+                    <span className="text-gray-500">mmHg</span>
+                  </div>
+                )}
+              </div>
+            )}
+            
+            {lastUpdate && (
+              <p className="text-xs text-gray-400 mt-2">
+                Last reading: {lastUpdate.toLocaleTimeString()}
+              </p>
+            )}
+            
+            {!vitals && (
+              <p className="text-sm text-gray-400 mt-2">No vitals data available</p>
+            )}
+          </div>
+        </div>
+        
+        {/* Actions */}
+        <div className="flex items-start gap-2">
+          <div className="text-right mr-2">
+            <div className="flex items-center gap-2">
+              {device.connectionStatus === "connected" ? (
+                <Wifi className="w-4 h-4 text-green-500" />
+              ) : (
+                <WifiOff className="w-4 h-4 text-gray-400" />
+              )}
+              <Badge variant={device.connectionStatus === "connected" ? "default" : "secondary"}>
+                {device.connectionStatus}
+              </Badge>
+            </div>
+            <div className="flex items-center gap-1 mt-1 text-sm text-gray-500">
+              <Battery className="w-4 h-4" />
+              {device.batteryLevel || 0}%
+            </div>
+          </div>
+          <Button 
+            variant="outline" 
+            size="sm"
+            onClick={testConnection}
+            disabled={isTestingConnection}
+          >
+            {isTestingConnection ? "Testing..." : "Test"}
+          </Button>
+          <Button 
+            variant="destructive" 
+            size="sm"
+            onClick={() => onDelete(device)}
+          >
+            <Trash2 className="w-4 h-4" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function Devices() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -347,51 +513,7 @@ export default function Devices() {
                 {filteredDevices && filteredDevices.length > 0 ? (
                   <div className="space-y-2">
                     {filteredDevices.map((device) => (
-                      <div
-                        key={device.id}
-                        className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50 transition-colors"
-                      >
-                        <div className="flex items-center gap-4">
-                          <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                            <Smartphone className="w-6 h-6 text-blue-600" />
-                          </div>
-                          <div>
-                            <h3 className="font-semibold">{device.deviceName}</h3>
-                            <p className="text-sm text-gray-500">
-                              {device.deviceType} • {device.deviceId}
-                            </p>
-                            {device.firmwareVersion && (
-                              <p className="text-xs text-gray-400">v{device.firmwareVersion}</p>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <div className="text-right">
-                            <div className="flex items-center gap-2">
-                              {device.connectionStatus === "connected" ? (
-                                <Wifi className="w-4 h-4 text-green-500" />
-                              ) : (
-                                <WifiOff className="w-4 h-4 text-gray-400" />
-                              )}
-                              <Badge variant={device.connectionStatus === "connected" ? "default" : "secondary"}>
-                                {device.connectionStatus}
-                              </Badge>
-                            </div>
-                            <div className="flex items-center gap-1 mt-1 text-sm text-gray-500">
-                              <Battery className="w-4 h-4" />
-                              {device.batteryLevel || 0}%
-                            </div>
-                          </div>
-                          <Button 
-                            variant="destructive" 
-                            size="sm"
-                            onClick={() => handleDeleteDevice(device)}
-                          >
-                            <Trash2 className="w-4 h-4 mr-1" />
-                            Delete
-                          </Button>
-                        </div>
-                      </div>
+                      <DeviceItemWithVitals key={device.id} device={device} onDelete={handleDeleteDevice} />
                     ))}
                   </div>
                 ) : (

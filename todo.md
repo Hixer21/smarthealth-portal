@@ -141,3 +141,14 @@
 - [x] Add functions for blood oxygen (0x60), temperature (0x62), blood pressure (0x57)
 - [ ] Test with real Vital Watch device to verify accurate readings
 
+
+
+
+## Device Vitals Display for Debugging
+- [x] Add live vitals display in Device Registry page
+- [x] Show real-time readings from connected devices (Heart Rate, SpO2, Temperature, Blood Pressure)
+- [x] Display last reading timestamp
+- [x] Add "Test" button to manually trigger vitals reading from BLE device
+- [x] Show connection status and battery indicators
+- [x] Auto-refresh vitals every 5 seconds
+
