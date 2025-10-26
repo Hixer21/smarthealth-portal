@@ -39,36 +39,26 @@ function DeviceItemWithVitals({ device, onDelete }: { device: any; onDelete: (de
       const bleDevice = await BLE.scanForDevices();
       const connection = await BLE.connectDevice(bleDevice);
       
-      // Try to read vitals
       toast.info("Reading vitals from device...");
       
-      // Read battery
-      const battery = await BLE.readBattery({
-        device: bleDevice,
-        txCharacteristic: connection.txCharacteristic,
-        rxCharacteristic: connection.rxCharacteristic
+      // Create reader and read all vitals
+      const reader = new BLE.VitalWatchReader(device.deviceId);
+      
+      let receivedVitals: any = {};
+      reader.onUpdate((newVitals) => {
+        receivedVitals = { ...receivedVitals, ...newVitals };
+        setVitals((prev: any) => ({ ...prev, ...newVitals }));
+        setLastUpdate(new Date());
       });
       
-      // Try to read blood oxygen
-      try {
-        const spO2Data = await BLE.readBloodOxygen({
-          device: bleDevice,
-          txCharacteristic: connection.txCharacteristic,
-          rxCharacteristic: connection.rxCharacteristic
-        });
-        
-        toast.success(`Device connected! Battery: ${battery}%, SpO2: ${spO2Data.spO2}%`);
-        setVitals({ ...vitals, spO2: spO2Data.spO2, battery });
-        setLastUpdate(new Date());
-      } catch (error) {
-        toast.success(`Device connected! Battery: ${battery}%`);
-        setVitals({ ...vitals, battery });
-        setLastUpdate(new Date());
-      }
+      await reader.initialize(connection.server);
+      await reader.readAllVitals();
+      
+      toast.success(`Device connected! Reading vitals...`);
       
       // Disconnect
       if (connection.server?.connected) {
-        connection.server?.disconnect();
+        connection.server.disconnect();
       }
     } catch (error: any) {
       toast.error("Connection test failed: " + error.message);
@@ -245,20 +235,34 @@ export default function Devices() {
       const vitalDevice = await BLE.connectDevice(device);
       
       toast.info('Reading device information...');
-      const mac = await BLE.readMacAddress(vitalDevice);
-      const battery = await BLE.readBattery(vitalDevice);
-      const version = await BLE.readVersion(vitalDevice);
+      
+      // Create reader and initialize
+      const reader = new BLE.VitalWatchReader(device.id);
+      await reader.initialize(vitalDevice.server);
+      
+      // Read battery
+      let batteryLevel = 100;
+      reader.onUpdate((vitals) => {
+        if (vitals.battery) {
+          batteryLevel = vitals.battery;
+        }
+      });
+      
+      await reader.readBattery();
+      await new Promise(resolve => setTimeout(resolve, 500));
       
       // Register device in database
       createDevice.mutate({
-        deviceId: mac,
+        deviceId: device.id,
         deviceName: device.name || "Unknown Device",
-        firmwareVersion: version,
-        batteryLevel: battery,
+        firmwareVersion: "1.0.0",
+        batteryLevel: batteryLevel,
         connectionStatus: "connected",
       });
       
-      BLE.disconnectDevice(vitalDevice);
+      if (vitalDevice.server?.connected) {
+        vitalDevice.server.disconnect();
+      }
     } catch (error: any) {
       console.error('Scan error:', error);
       

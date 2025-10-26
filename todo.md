@@ -152,3 +152,12 @@
 - [x] Show connection status and battery indicators
 - [x] Auto-refresh vitals every 5 seconds
 
+
+
+
+## Integrate Tested BLE Code
+- [x] Replace current BLE library with tested VitalWatchReader.ts code
+- [x] Update device pages to use the new tested implementation
+- [x] Fix TypeScript errors and compatibility issues
+- [ ] Test all vital signs reading with real Vital Watch device (Heart Rate, SpO2, Temperature, Blood Pressure, HRV)
+

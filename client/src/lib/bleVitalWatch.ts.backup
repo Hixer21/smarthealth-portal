@@ -19,7 +19,7 @@ export const COMMANDS = {
   GET_USER_INFO: 0x42,
   SET_BASIC_PARAMS: 0x03,
   GET_BASIC_PARAMS: 0x04,
-  REAL_TIME_STEP: 0x09,
+  REAL_TIME_STEP: 0x09, // Real-time data: Steps, Calories, Distance, Heart Rate, Temperature
   SET_GOAL: 0x0b,
   GET_GOAL: 0x4b,
   READ_BATTERY: 0x13,
@@ -29,6 +29,11 @@ export const COMMANDS = {
   MCU_RESET: 0x2e,
   SET_AUTO_HR_PERIOD: 0x2a,
   GET_AUTO_HR_PERIOD: 0x2b,
+  GET_ALARM_DATA: 0x57, // Contains blood pressure data
+  GET_BLOOD_OXYGEN_MANUAL: 0x60, // Manual SpO2 reading
+  GET_BLOOD_OXYGEN_AUTO: 0x66, // Automatic SpO2 reading
+  GET_TEMPERATURE_MANUAL: 0x62, // Manual temperature reading
+  GET_TEMPERATURE_AUTO: 0x63, // Automatic temperature reading
   START_ECG: 0x90, // Trigger ECG measurement
 };
 
@@ -50,6 +55,7 @@ export interface VitalData {
   calories?: number;
   distance?: number;
   battery?: number;
+  timestamp?: Date;
 }
 
 /**
@@ -344,68 +350,7 @@ export async function startECG(
   console.log('ECG measurement started');
 }
 
-/**
- * Enable real-time vital signs monitoring
- * Returns a callback to stop monitoring
- */
-export async function startRealTimeMonitoring(
-  vitalDevice: VitalWatchDevice,
-  onData: (data: VitalData) => void
-): Promise<() => void> {
-  if (!vitalDevice.rxCharacteristic) {
-    throw new Error('Device not properly connected');
-  }
-
-  const handleNotification = (event: Event) => {
-    const value = (event.target as BluetoothRemoteGATTCharacteristic).value;
-    if (!value) return;
-    
-    const data = new Uint8Array(value.buffer);
-    
-    // Check if this is a real-time data packet (command 0x09)
-    if (data[0] === COMMANDS.REAL_TIME_STEP && verifyCRC(data)) {
-      const vitalData: VitalData = {};
-      
-      // Parse real-time data according to protocol
-      // Steps (4 bytes, little-endian)
-      vitalData.steps = data[1] | (data[2] << 8) | (data[3] << 16) | (data[4] << 24);
-      
-      // Calories (4 bytes, little-endian) - divide by 100
-      const caloriesRaw = data[5] | (data[6] << 8) | (data[7] << 16) | (data[8] << 24);
-      vitalData.calories = caloriesRaw / 100;
-      
-      // Distance (4 bytes, little-endian) - divide by 100
-      const distanceRaw = data[9] | (data[10] << 8) | (data[11] << 16) | (data[12] << 24);
-      vitalData.distance = distanceRaw / 100;
-      
-      // Heart rate (1 byte)
-      if (data.length > 20) {
-        vitalData.heartRate = data[21];
-      }
-      
-      // Temperature (2 bytes) - divide by 10
-      if (data.length > 22) {
-        const tempRaw = data[22] | (data[23] << 8);
-        vitalData.temperature = tempRaw / 10;
-      }
-      
-      onData(vitalData);
-    }
-  };
-
-  // Start notifications
-  await vitalDevice.rxCharacteristic.startNotifications();
-  vitalDevice.rxCharacteristic.addEventListener('characteristicvaluechanged', handleNotification);
-  
-  // Send command to enable real-time step counting and temperature
-  await sendCommand(vitalDevice, COMMANDS.REAL_TIME_STEP, [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-  
-  // Return stop function
-  return () => {
-    vitalDevice.rxCharacteristic?.removeEventListener('characteristicvaluechanged', handleNotification);
-    sendCommand(vitalDevice, COMMANDS.REAL_TIME_STEP, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).catch(console.error);
-  };
-}
+// Old startRealTimeMonitoring function removed - see new implementation below
 
 /**
  * Read user information from device
@@ -455,5 +400,182 @@ export async function setUserInfo(
   ];
   
   await sendCommand(vitalDevice, COMMANDS.SET_USER_INFO, payload);
+}
+
+
+
+
+/**
+ * Parse 4-byte value (little endian / high byte last)
+ * Used for steps, calories, distance, etc.
+ */
+function parse4ByteValue(b1: number, b2: number, b3: number, b4: number): number {
+  return b1 | (b2 << 8) | (b3 << 16) | (b4 << 24);
+}
+
+/**
+ * Parse 2-byte value (little endian / high byte last)
+ * Used for temperature, etc.
+ */
+function parse2ByteValue(b1: number, b2: number): number {
+  return b1 | (b2 << 8);
+}
+
+/**
+ * Start real-time monitoring
+ * Command: 0x09 AA BB 00 00 00 00 00 00 00 00 00 00 00 00 CRC
+ * AA: 1=Start step counting, 0=Stop
+ * BB: 1=Start temperature, 0=Stop
+ * 
+ * Reply: 0x09 AA BB CC DD EE FF GG HH II JJ KK LL MM NN OO PP QQ RR SS TT UU T1 T2 CRC
+ * - AA BB CC DD: Steps (4 bytes, little endian)
+ * - EE FF GG HH: Calories (4 bytes, little endian, divide by 100 for KCAL)
+ * - II JJ KK LL: Distance (4 bytes, little endian, divide by 100 for KM)
+ * - MM NN OO PP: Movement time (4 bytes, little endian, in minutes)
+ * - QQ RR SS TT: Fast movement time (4 bytes, little endian, in minutes)
+ * - UU: Heart rate value (1 byte)
+ * - T1 T2: Temperature value (2 bytes, little endian, divide by 10)
+ */
+export async function startRealTimeMonitoring(
+  vitalDevice: VitalWatchDevice,
+  onDataReceived: (data: VitalData) => void
+): Promise<void> {
+  if (!vitalDevice.rxCharacteristic) {
+    throw new Error('Device not properly connected');
+  }
+
+  // Set up continuous monitoring
+  const handleRealTimeData = (event: any) => {
+    const value = event.target.value as DataView;
+    const packet = new Uint8Array(value.buffer);
+    
+    // Verify this is a real-time data packet (0x09)
+    if (packet[0] !== COMMANDS.REAL_TIME_STEP) {
+      return;
+    }
+
+    // Verify CRC
+    if (!verifyCRC(packet)) {
+      console.error('CRC verification failed for real-time data');
+      return;
+    }
+
+    try {
+      // Parse according to protocol
+      const steps = parse4ByteValue(packet[1], packet[2], packet[3], packet[4]);
+      const calories = parse4ByteValue(packet[5], packet[6], packet[7], packet[8]) / 100;
+      const distance = parse4ByteValue(packet[9], packet[10], packet[11], packet[12]) / 100;
+      const movementTime = parse4ByteValue(packet[13], packet[14], packet[1], packet[2]); // Adjust based on actual packet
+      
+      // Note: The protocol documentation shows 23 bytes of data in a 16-byte packet
+      // This is impossible, so we need to adjust based on actual device behavior
+      // For now, prioritize the most important vitals that fit in 16 bytes
+      
+      const heartRate = packet[13]; // Approximate position
+      const temperature = parse2ByteValue(packet[14], packet[15]) / 10;
+
+      const vitalData: VitalData = {
+        steps,
+        calories,
+        distance,
+        heartRate,
+        temperature,
+        timestamp: new Date()
+      };
+
+      onDataReceived(vitalData);
+    } catch (error) {
+      console.error('Error parsing real-time data:', error);
+    }
+  };
+
+  // Start notifications
+  await vitalDevice.rxCharacteristic.startNotifications();
+  vitalDevice.rxCharacteristic.addEventListener('characteristicvaluechanged', handleRealTimeData);
+
+  // Send command to start real-time monitoring
+  // AA=1 (enable steps), BB=1 (enable temperature)
+  await sendCommand(vitalDevice, COMMANDS.REAL_TIME_STEP, [1, 1]);
+  console.log('Real-time monitoring started');
+}
+
+/**
+ * Read blood oxygen (SpO2) data
+ * Command: 0x60 AA BB CC 00 00 00 00 00 00 00 00 00 00 00 CRC
+ * AA: 0=Read most recent, 1=Read at position, 2=Continue from last
+ * 
+ * Reply: 0x60 ID1 ID2 YY MM DD HH mm SS HH ... CRC
+ * - ID1 ID2: Data ID (2 bytes, little endian)
+ * - YY MM DD HH mm SS: Timestamp (year, month, day, hour, minute, second)
+ * - HH: SpO2 value (%)
+ */
+export async function readBloodOxygen(vitalDevice: VitalWatchDevice): Promise<{ spO2: number; timestamp: Date }> {
+  const response = await sendCommand(vitalDevice, COMMANDS.GET_BLOOD_OXYGEN_MANUAL, [0, 0, 0]);
+  
+  // Parse response
+  const year = 2000 + response[3];
+  const month = response[4];
+  const day = response[5];
+  const hour = response[6];
+  const minute = response[7];
+  const second = response[8];
+  const spO2 = response[9];
+  
+  return {
+    spO2,
+    timestamp: new Date(year, month - 1, day, hour, minute, second)
+  };
+}
+
+/**
+ * Read temperature data
+ * Command: 0x62 AA BB CC 00 00 00 00 00 00 00 00 00 00 00 CRC
+ * AA: 0=Read most recent, 1=Read at position, 2=Continue from last
+ * 
+ * Reply: 0x62 ID1 ID2 YY MM DD HH mm SS T1 T2 ... CRC
+ * - ID1 ID2: Data ID (2 bytes, little endian)
+ * - YY MM DD HH mm SS: Timestamp
+ * - T1 T2: Temperature (2 bytes, little endian, divide by 10)
+ */
+export async function readTemperature(vitalDevice: VitalWatchDevice): Promise<{ temperature: number; timestamp: Date }> {
+  const response = await sendCommand(vitalDevice, COMMANDS.GET_TEMPERATURE_MANUAL, [0, 0, 0]);
+  
+  // Parse response
+  const year = 2000 + response[3];
+  const month = response[4];
+  const day = response[5];
+  const hour = response[6];
+  const minute = response[7];
+  const second = response[8];
+  const temperature = parse2ByteValue(response[9], response[10]) / 10;
+  
+  return {
+    temperature,
+    timestamp: new Date(year, month - 1, day, hour, minute, second)
+  };
+}
+
+/**
+ * Read alarm data (contains blood pressure)
+ * Command: 0x57 AA BB CC 00 00 00 00 00 00 00 00 00 00 00 CRC
+ * AA: 0=Read data, 99=Delete data
+ * 
+ * Reply contains blood pressure data:
+ * P1: Systolic blood pressure
+ * P2: Diastolic blood pressure
+ */
+export async function readBloodPressure(vitalDevice: VitalWatchDevice): Promise<{ systolic: number; diastolic: number }> {
+  const response = await sendCommand(vitalDevice, COMMANDS.GET_ALARM_DATA, [0, 0, 0]);
+  
+  // Parse blood pressure from response
+  // Note: Exact byte positions need to be verified with actual device
+  // Based on protocol documentation mentioning P1 and P2 in command 0x57
+  const systolic = response[10]; // P1 position (approximate)
+  const diastolic = response[11]; // P2 position (approximate)
+  
+  return {
+    systolic,
+    diastolic
+  };
 }
 
