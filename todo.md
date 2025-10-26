@@ -129,3 +129,15 @@
 - [x] Show latest vital values with timestamps
 - [x] Display different messages for no devices vs no data yet
 
+
+
+
+## BLE Protocol Accuracy Update
+- [x] Review VitalWatchBLEProtocols.pdf for exact packet structure
+- [x] Update BLE parsing to match exact protocol specifications
+- [x] Implement correct command codes for each vital sign type (0x09, 0x60, 0x62, 0x90, etc.)
+- [x] Parse data bytes according to protocol documentation (little endian, divide by 10/100)
+- [x] Validate CRC checksums for data integrity
+- [x] Add functions for blood oxygen (0x60), temperature (0x62), blood pressure (0x57)
+- [ ] Test with real Vital Watch device to verify accurate readings
+
