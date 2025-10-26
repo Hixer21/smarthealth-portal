@@ -109,3 +109,12 @@
 - [x] Save ECG reports to database linked to patient ID
 - [x] Store ECG data in Reports section
 
+
+
+
+## Pre-Publish Requirements
+- [x] Ensure all device vitals data is automatically linked to assigned patient
+- [x] Verify BLE monitoring service stores vitals with correct patientId
+- [x] Test complete flow: device assignment → data collection → patient history
+- [x] Create device monitoring manager for automatic data collection
+
