@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { UserPlus, Search, Users, Activity, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
@@ -16,10 +17,28 @@ export default function Patients() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   
   const { data: patients, refetch } = trpc.patients.list.useQuery();
+  const { data: allDevices } = trpc.devices.list.useQuery();
+  const assignDevice = trpc.devices.assignToPatient.useMutation();
+  
+  const [selectedDevices, setSelectedDevices] = useState<number[]>([]);
+  
+  // Get available devices (not assigned to any patient)
+  const availableDevices = allDevices?.filter(d => !d.patientId) || [];
   const createPatient = trpc.patients.create.useMutation({
-    onSuccess: () => {
+    onSuccess: async (result) => {
+      // Assign selected devices to the new patient
+      if (selectedDevices.length > 0 && result.id) {
+        for (const deviceId of selectedDevices) {
+          await assignDevice.mutateAsync({
+            deviceId,
+            patientId: result.id,
+          });
+        }
+      }
+      
       toast.success("Patient added successfully");
       refetch();
+      setSelectedDevices([]);
       setIsAddDialogOpen(false);
     },
     onError: (error) => {
@@ -118,6 +137,46 @@ export default function Patients() {
                   <Textarea id="medicalHistory" name="medicalHistory" rows={3} />
                 </div>
 
+                {/* Device Assignment */}
+                <div className="space-y-2">
+                  <Label>Assign Devices</Label>
+                  <div className="border rounded-lg p-4 space-y-2 max-h-48 overflow-y-auto">
+                    {availableDevices.length > 0 ? (
+                      availableDevices.map((device) => (
+                        <div key={device.id} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`device-${device.id}`}
+                            checked={selectedDevices.includes(device.id)}
+                            onCheckedChange={(checked) => {
+                              if (checked) {
+                                setSelectedDevices([...selectedDevices, device.id]);
+                              } else {
+                                setSelectedDevices(selectedDevices.filter(id => id !== device.id));
+                              }
+                            }}
+                          />
+                          <label
+                            htmlFor={`device-${device.id}`}
+                            className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer flex-1"
+                          >
+                            {device.deviceName} ({device.deviceId})
+                            <span className="text-xs text-gray-500 ml-2">
+                              Battery: {device.batteryLevel}%
+                            </span>
+                          </label>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-sm text-gray-500 text-center py-4">
+                        No available devices. Please register devices first.
+                      </p>
+                    )}
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    {selectedDevices.length} device(s) selected
+                  </p>
+                </div>
+
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="outline" onClick={() => setIsAddDialogOpen(false)}>
                     Cancel
@@ -212,6 +271,9 @@ export default function Patients() {
                         {patient.email && (
                           <p className="text-xs text-gray-400">{patient.email}</p>
                         )}
+                        <p className="text-xs text-blue-600 mt-1">
+                          {allDevices?.filter(d => d.patientId === patient.id).length || 0} device(s) assigned
+                        </p>
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
@@ -226,8 +288,11 @@ export default function Patients() {
                       >
                         {patient.status.charAt(0).toUpperCase() + patient.status.slice(1)}
                       </span>
-                      <Button variant="outline" size="sm">
-                        View Details
+                      <Button variant="outline" size="sm" onClick={() => {
+                        // TODO: Open patient details dialog with device management
+                        toast.info("Patient details coming soon");
+                      }}>
+                        Manage Devices
                       </Button>
                     </div>
                   </div>

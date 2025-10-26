@@ -7,6 +7,7 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import Dashboard from "./pages/Dashboard";
 import Patients from "./pages/Patients";
 import Devices from "./pages/Devices";
+import VitalsTimeline from "./pages/VitalsTimeline";
 
 function Router() {
   // make sure to consider if you need authentication for certain routes
@@ -15,6 +16,7 @@ function Router() {
       <Route path={"/"} component={Dashboard} />
       <Route path={"/patients"} component={Patients} />
       <Route path={"/devices"} component={Devices} />
+      <Route path={"/vitals-timeline"} component={VitalsTimeline} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

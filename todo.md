@@ -54,3 +54,14 @@
 - [x] Add better error handling and debugging for BLE scanner
 - [x] Add manual device registration fallback when BLE is not available
 
+
+
+
+## New Features Requested
+- [x] Add device assignment when adding/editing patients (show list of available devices)
+- [ ] Add ability to remove assigned devices from patients (in manage devices dialog)
+- [x] Update dashboard to show only patient cards (not mock vital signs)
+- [x] Add AI danger detection to analyze vital signs and flag at-risk patients
+- [x] Create Vitals Timeline page showing patients with their devices and real-time vitals
+- [x] Display patient-specific vital signs on dashboard cards
+

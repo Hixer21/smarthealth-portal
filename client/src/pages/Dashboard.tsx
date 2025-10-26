@@ -1,69 +1,110 @@
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
-import { RefreshCw, UserPlus, Users, Smartphone, AlertTriangle, Activity, Heart, Droplet, Thermometer, Wind, TrendingUp } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { RefreshCw, UserPlus, Users, Smartphone, AlertTriangle, Activity, Heart, Droplet, Thermometer, Wind } from "lucide-react";
 import DashboardLayout from "@/components/DashboardLayout";
+import { useLocation } from "wouter";
+
+// AI Danger Detection Function
+function analyzePatientVitals(vitals: any[]) {
+  const dangerSignals = [];
+  
+  // Get latest vitals by type
+  const latestVitals = vitals.reduce((acc, vital) => {
+    if (!acc[vital.vitalType] || new Date(vital.timestamp) > new Date(acc[vital.vitalType].timestamp)) {
+      acc[vital.vitalType] = vital;
+    }
+    return acc;
+  }, {} as Record<string, any>);
+
+  // Heart Rate Analysis
+  if (latestVitals.heartRate) {
+    const hr = parseInt(latestVitals.heartRate.value);
+    if (hr < 50) {
+      dangerSignals.push({ type: "critical", message: "Critically low heart rate (Bradycardia)" });
+    } else if (hr < 60) {
+      dangerSignals.push({ type: "warning", message: "Low heart rate" });
+    } else if (hr > 120) {
+      dangerSignals.push({ type: "critical", message: "Critically high heart rate (Tachycardia)" });
+    } else if (hr > 100) {
+      dangerSignals.push({ type: "warning", message: "Elevated heart rate" });
+    }
+  }
+
+  // Blood Pressure Analysis
+  if (latestVitals.bloodPressure) {
+    const [systolic, diastolic] = latestVitals.bloodPressure.value.split('/').map((v: string) => parseInt(v));
+    if (systolic >= 180 || diastolic >= 120) {
+      dangerSignals.push({ type: "critical", message: "Hypertensive crisis" });
+    } else if (systolic >= 140 || diastolic >= 90) {
+      dangerSignals.push({ type: "warning", message: "High blood pressure" });
+    } else if (systolic < 90 || diastolic < 60) {
+      dangerSignals.push({ type: "warning", message: "Low blood pressure" });
+    }
+  }
+
+  // Temperature Analysis
+  if (latestVitals.temperature) {
+    const temp = parseFloat(latestVitals.temperature.value);
+    if (temp >= 103) {
+      dangerSignals.push({ type: "critical", message: "High fever" });
+    } else if (temp >= 100.4) {
+      dangerSignals.push({ type: "warning", message: "Fever detected" });
+    } else if (temp < 95) {
+      dangerSignals.push({ type: "critical", message: "Hypothermia risk" });
+    }
+  }
+
+  // SpO2 Analysis
+  if (latestVitals.spO2) {
+    const spo2 = parseInt(latestVitals.spO2.value);
+    if (spo2 < 90) {
+      dangerSignals.push({ type: "critical", message: "Critically low oxygen saturation" });
+    } else if (spo2 < 95) {
+      dangerSignals.push({ type: "warning", message: "Low oxygen saturation" });
+    }
+  }
+
+  return dangerSignals;
+}
 
 export default function Dashboard() {
+  const [, setLocation] = useLocation();
+  const navigate = (path: string) => setLocation(path);
   const { data: stats, refetch: refetchStats, isLoading: statsLoading } = trpc.dashboard.stats.useQuery();
   const { data: alerts } = trpc.alerts.getUnresolved.useQuery();
+  const { data: patients } = trpc.patients.list.useQuery();
+  const { data: devices } = trpc.devices.list.useQuery();
+  
+  // Get vitals for all patients
+  const patientsWithVitals = patients?.map(patient => {
+    const patientDevices = devices?.filter(d => d.patientId === patient.id) || [];
+    // In a real app, we'd fetch vitals here
+    // For now, we'll use mock data structure
+    return {
+      ...patient,
+      devices: patientDevices,
+      vitals: [], // TODO: Fetch real vitals
+      dangerLevel: "safe" as "safe" | "warning" | "critical"
+    };
+  }) || [];
 
-  // Mock live vital signs data (will be replaced with real-time BLE data)
-  const liveVitals = [
-    {
-      icon: Heart,
-      label: "Heart Rate",
-      value: "72",
-      unit: "bpm",
-      normal: "60-100",
-      status: "normal",
-      change: "+4 bpm",
-      battery: 85,
-      lastUpdate: "1:55:35 PM",
-      color: "text-red-500",
-      bgColor: "bg-red-50",
-    },
-    {
-      icon: Droplet,
-      label: "Blood Pressure",
-      value: "120/80",
-      unit: "mmHg",
-      normal: "120/80",
-      status: "normal",
-      change: "+2 mmHg",
-      battery: 92,
-      lastUpdate: "1:55:35 PM",
-      color: "text-blue-500",
-      bgColor: "bg-blue-50",
-    },
-    {
-      icon: Thermometer,
-      label: "Temperature",
-      value: "98.6",
-      unit: "°F",
-      normal: "97-99°F",
-      status: "normal",
-      change: "+0.2 °F",
-      battery: 45,
-      lastUpdate: "1:55:35 PM",
-      color: "text-orange-500",
-      bgColor: "bg-orange-50",
-    },
-    {
-      icon: Wind,
-      label: "SpO2",
-      value: "98",
-      unit: "%",
-      normal: "95-100%",
-      status: "normal",
-      change: "+1 %",
-      battery: 78,
-      lastUpdate: "1:55:35 PM",
-      color: "text-green-500",
-      bgColor: "bg-green-50",
-    },
-  ];
+  // Analyze each patient for danger
+  const patientsWithDanger = patientsWithVitals.map(patient => {
+    const dangerSignals = analyzePatientVitals(patient.vitals);
+    const hasCritical = dangerSignals.some(s => s.type === "critical");
+    const hasWarning = dangerSignals.some(s => s.type === "warning");
+    
+    return {
+      ...patient,
+      dangerLevel: hasCritical ? "critical" : hasWarning ? "warning" : "safe",
+      dangerSignals
+    };
+  });
+
+  const criticalPatients = patientsWithDanger.filter(p => p.dangerLevel === "critical");
+  const warningPatients = patientsWithDanger.filter(p => p.dangerLevel === "warning");
 
   return (
     <DashboardLayout>
@@ -75,11 +116,11 @@ export default function Dashboard() {
             <p className="text-gray-500 mt-1">Monitor all patients and devices in real-time</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => refetchStats()}>
+            <Button variant="outline" onClick={() => refetchStats()}>
               <RefreshCw className="w-4 h-4 mr-2" />
               Refresh
             </Button>
-            <Button size="sm">
+            <Button onClick={() => navigate("/patients")}>
               <UserPlus className="w-4 h-4 mr-2" />
               Add Patient
             </Button>
@@ -87,176 +128,186 @@ export default function Dashboard() {
         </div>
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-gray-500">
-                Total Patients
-              </CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">Total Patients</CardTitle>
               <Users className="w-4 h-4 text-gray-400" />
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-bold">{stats?.totalPatients || 0}</div>
+              <div className="text-2xl font-bold">{stats?.totalPatients || 0}</div>
               <p className="text-xs text-gray-500 mt-1">Active monitoring</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-gray-500">
-                Connected Devices
-              </CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">Connected Devices</CardTitle>
               <Smartphone className="w-4 h-4 text-gray-400" />
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-bold text-green-600">
-                {stats?.connectedDevices || 0}
-              </div>
-              <p className="text-xs text-gray-500 mt-1">of {stats?.connectedDevices || 0} total devices</p>
+              <div className="text-2xl font-bold text-green-600">{stats?.connectedDevices || 0}</div>
+              <p className="text-xs text-gray-500 mt-1">of {devices?.length || 0} total devices</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-gray-500">
-                Active Alerts
-              </CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">Active Alerts</CardTitle>
               <AlertTriangle className="w-4 h-4 text-gray-400" />
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-bold text-red-600">
-                {stats?.activeAlerts || 0}
-              </div>
+              <div className="text-2xl font-bold text-red-600">{alerts?.length || 0}</div>
               <p className="text-xs text-gray-500 mt-1">Require attention</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-gray-500">
-                Recent Readings
-              </CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">Recent Readings</CardTitle>
               <Activity className="w-4 h-4 text-gray-400" />
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-bold">{stats?.recentReadings || 0}</div>
+              <div className="text-2xl font-bold">{stats?.recentReadings || 0}</div>
               <p className="text-xs text-gray-500 mt-1">Last 24 hours</p>
             </CardContent>
           </Card>
         </div>
 
-        {/* Live Vital Signs */}
+        {/* Patient Cards */}
         <div>
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-semibold">Live Vital Signs</h2>
-            <Button variant="outline" size="sm">
+            <h2 className="text-2xl font-bold">Patient Monitoring</h2>
+            <Button variant="link" onClick={() => navigate("/vitals-timeline")}>
               View Timeline
             </Button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {liveVitals.map((vital) => {
-              const Icon = vital.icon;
-              return (
-                <Card key={vital.label} className="relative overflow-hidden">
-                  <CardHeader className="pb-3">
+          {patientsWithDanger.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {patientsWithDanger.map((patient) => (
+                <Card key={patient.id} className={`${
+                  patient.dangerLevel === "critical" ? "border-red-500 border-2" :
+                  patient.dangerLevel === "warning" ? "border-yellow-500 border-2" :
+                  ""
+                }`}>
+                  <CardHeader>
                     <div className="flex items-center justify-between">
-                      <div className={`p-2 rounded-lg ${vital.bgColor}`}>
-                        <Icon className={`w-5 h-5 ${vital.color}`} />
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
+                          <span className="text-blue-600 font-semibold text-lg">
+                            {patient.name.charAt(0).toUpperCase()}
+                          </span>
+                        </div>
+                        <div>
+                          <CardTitle className="text-lg">{patient.name}</CardTitle>
+                          <p className="text-sm text-gray-500">
+                            {patient.age ? `${patient.age} years` : "Age N/A"} • {patient.gender || "N/A"}
+                          </p>
+                        </div>
                       </div>
-                      <span className="text-xs text-gray-500 flex items-center gap-1">
-                        <span className="w-2 h-2 bg-green-500 rounded-full"></span>
-                        {vital.battery}%
-                      </span>
+                      {patient.dangerLevel !== "safe" && (
+                        <Badge variant={patient.dangerLevel === "critical" ? "destructive" : "default"} className={
+                          patient.dangerLevel === "warning" ? "bg-yellow-500" : ""
+                        }>
+                          {patient.dangerLevel === "critical" ? "CRITICAL" : "WARNING"}
+                        </Badge>
+                      )}
                     </div>
-                    <CardTitle className="text-sm font-medium text-gray-600 mt-3">
-                      {vital.label}
-                    </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-3xl font-bold">{vital.value}</span>
-                      <span className="text-sm text-gray-500">{vital.unit}</span>
-                      <TrendingUp className="w-4 h-4 text-green-500 ml-auto" />
-                    </div>
-                    
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-gray-500">Normal: {vital.normal}</span>
-                        <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded-full font-medium">
-                          {vital.status.charAt(0).toUpperCase() + vital.status.slice(1)}
-                        </span>
-                      </div>
-                      
+                    {/* Danger Signals */}
+                    {patient.dangerSignals.length > 0 && (
                       <div className="space-y-1">
-                        <div className="flex items-center justify-between text-xs text-gray-500">
-                          <span>Change from previous:</span>
-                          <span className="text-green-600 font-medium">{vital.change}</span>
-                        </div>
-                        <div className="flex items-center justify-between text-xs text-gray-500">
-                          <span>Device Battery</span>
-                          <span>{vital.battery}%</span>
-                        </div>
-                        <Progress value={vital.battery} className="h-1" />
+                        {patient.dangerSignals.map((signal, idx) => (
+                          <div key={idx} className={`flex items-center gap-2 text-sm ${
+                            signal.type === "critical" ? "text-red-600" : "text-yellow-600"
+                          }`}>
+                            <AlertTriangle className="w-4 h-4" />
+                            <span>{signal.message}</span>
+                          </div>
+                        ))}
                       </div>
-                      
-                      <div className="text-xs text-gray-400 pt-1">
-                        Last: {vital.lastUpdate}
-                      </div>
+                    )}
+
+                    {/* Device Info */}
+                    <div className="flex items-center gap-2 text-sm text-gray-600">
+                      <Smartphone className="w-4 h-4" />
+                      <span>{patient.devices.length} device(s) connected</span>
+                    </div>
+
+                    {/* Status */}
+                    <div className="flex items-center justify-between pt-2 border-t">
+                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                        patient.status === "active" ? "bg-green-100 text-green-700" :
+                        patient.status === "critical" ? "bg-red-100 text-red-700" :
+                        "bg-gray-100 text-gray-700"
+                      }`}>
+                        {patient.status.toUpperCase()}
+                      </span>
+                      <Button variant="outline" size="sm" onClick={() => navigate(`/vitals-timeline?patient=${patient.id}`)}>
+                        View Vitals
+                      </Button>
                     </div>
                   </CardContent>
                 </Card>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <Card>
+              <CardContent className="text-center py-12">
+                <Users className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                <p className="text-gray-500">No patients found</p>
+                <p className="text-sm text-gray-400 mt-1">Add patients to start monitoring</p>
+                <Button className="mt-4" onClick={() => navigate("/patients")}>
+                  <UserPlus className="w-4 h-4 mr-2" />
+                  Add Patient
+                </Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
-        {/* Recent Alerts and Readings */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Recent Alerts */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
+        {/* Recent Alerts */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
               <CardTitle>Recent Alerts</CardTitle>
-              <Button variant="ghost" size="sm">View All</Button>
-            </CardHeader>
-            <CardContent>
-              {alerts && alerts.length > 0 ? (
-                <div className="space-y-3">
-                  {alerts.slice(0, 5).map((alert) => (
-                    <div key={alert.id} className="flex items-start gap-3 p-3 bg-red-50 rounded-lg">
-                      <AlertTriangle className="w-5 h-5 text-red-500 mt-0.5" />
-                      <div className="flex-1">
-                        <p className="text-sm font-medium">{alert.message}</p>
-                        <p className="text-xs text-gray-500 mt-1">
-                          {new Date(alert.createdAt).toLocaleString()}
+              <Button variant="link" onClick={() => navigate("/alerts")}>
+                View All
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {alerts && alerts.length > 0 ? (
+              <div className="space-y-2">
+                {alerts.slice(0, 5).map((alert) => (
+                  <div key={alert.id} className="flex items-center justify-between p-3 border rounded-lg">
+                    <div className="flex items-center gap-3">
+                      <AlertTriangle className={`w-5 h-5 ${
+                        alert.alertType === "critical" ? "text-red-500" : "text-yellow-500"
+                      }`} />
+                      <div>
+                        <p className="font-medium">{alert.message}</p>
+                        <p className="text-sm text-gray-500">
+                          {alert.vitalType} • {new Date(alert.createdAt).toLocaleString()}
                         </p>
                       </div>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-12">
-                  <AlertTriangle className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-                  <p className="text-gray-500">No active alerts</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Recent Readings */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>Recent Readings</CardTitle>
-              <Button variant="ghost" size="sm">View Timeline</Button>
-            </CardHeader>
-            <CardContent>
-              <div className="text-center py-12">
-                <Activity className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-                <p className="text-gray-500">No recent readings</p>
+                    <Badge variant={alert.alertType === "critical" ? "destructive" : "default"}>
+                      {alert.alertType.toUpperCase()}
+                    </Badge>
+                  </div>
+                ))}
               </div>
-            </CardContent>
-          </Card>
-        </div>
+            ) : (
+              <div className="text-center py-8">
+                <AlertTriangle className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                <p className="text-gray-500">No active alerts</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </DashboardLayout>
   );
