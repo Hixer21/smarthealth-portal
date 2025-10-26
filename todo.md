@@ -47,3 +47,10 @@
 - [ ] Add loading states and error handling
 - [ ] Add empty states for no data scenarios
 
+
+
+
+## Bugs to Fix
+- [x] Add better error handling and debugging for BLE scanner
+- [x] Add manual device registration fallback when BLE is not available
+

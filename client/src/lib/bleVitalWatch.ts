@@ -94,9 +94,26 @@ function verifyCRC(data: Uint8Array): boolean {
  * Scan for Vital Watch devices
  */
 export async function scanForDevices(): Promise<BluetoothDevice> {
+  // Check if Web Bluetooth API is available
   if (!navigator.bluetooth) {
-    throw new Error('Web Bluetooth API is not available in this browser');
+    const errorMsg = `Web Bluetooth API is not available. 
+    
+Possible reasons:
+    • Browser not supported (use Chrome, Edge, or Opera)
+    • Not using HTTPS connection
+    • Browser flags not enabled
+    
+Supported browsers:
+    ✓ Chrome 56+ (Windows, macOS, Linux, Android)
+    ✓ Edge 79+ (Windows, macOS)
+    ✓ Opera 43+ (Windows, macOS, Linux, Android)
+    ✗ Firefox (not supported)
+    ✗ Safari/iOS (not supported)`;
+    throw new Error(errorMsg);
   }
+
+  console.log('Web Bluetooth API is available');
+  console.log('Starting device scan...');
 
   try {
     const device = await navigator.bluetooth.requestDevice({
@@ -107,10 +124,21 @@ export async function scanForDevices(): Promise<BluetoothDevice> {
       optionalServices: [SERVICE_UUID]
     });
 
+    console.log('Device selected:', device.name, device.id);
     return device;
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error scanning for devices:', error);
-    throw error;
+    
+    // Provide user-friendly error messages
+    if (error.name === 'NotFoundError') {
+      throw new Error('No Bluetooth devices found. Make sure your device is in pairing mode and nearby.');
+    } else if (error.name === 'SecurityError') {
+      throw new Error('Bluetooth access denied. Please check your browser permissions.');
+    } else if (error.message?.includes('User cancelled')) {
+      throw new Error('Device selection cancelled by user.');
+    } else {
+      throw new Error(`Bluetooth scan failed: ${error.message || 'Unknown error'}`);
+    }
   }
 }
 

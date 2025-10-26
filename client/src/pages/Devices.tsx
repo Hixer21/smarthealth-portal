@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,7 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Smartphone, Bluetooth, Search, Battery, Wifi, WifiOff, Plus } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Smartphone, Bluetooth, Search, Battery, Wifi, WifiOff, Plus, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import * as BLE from "@/lib/bleVitalWatch";
 
@@ -14,6 +17,13 @@ export default function Devices() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isScanning, setIsScanning] = useState(false);
   const [scannedDevice, setScannedDevice] = useState<BluetoothDevice | null>(null);
+  const [isManualDialogOpen, setIsManualDialogOpen] = useState(false);
+  const [bleSupported, setBleSupported] = useState(true);
+  
+  // Check BLE support on mount
+  useEffect(() => {
+    setBleSupported('bluetooth' in navigator);
+  }, []);
   
   const { data: devices, refetch } = trpc.devices.list.useQuery();
   const createDevice = trpc.devices.create.useMutation({
@@ -28,13 +38,22 @@ export default function Devices() {
 
   const handleScan = async () => {
     setIsScanning(true);
+    
+    // Log browser info for debugging
+    console.log('Browser:', navigator.userAgent);
+    console.log('Bluetooth available:', 'bluetooth' in navigator);
+    console.log('HTTPS:', window.location.protocol === 'https:');
+    
     try {
       const device = await BLE.scanForDevices();
       setScannedDevice(device);
       toast.success(`Found device: ${device.name}`);
       
       // Auto-connect and register
+      toast.info('Connecting to device...');
       const vitalDevice = await BLE.connectDevice(device);
+      
+      toast.info('Reading device information...');
       const mac = await BLE.readMacAddress(vitalDevice);
       const battery = await BLE.readBattery(vitalDevice);
       const version = await BLE.readVersion(vitalDevice);
@@ -50,10 +69,21 @@ export default function Devices() {
       
       BLE.disconnectDevice(vitalDevice);
     } catch (error: any) {
-      if (error.message.includes("User cancelled")) {
+      console.error('Scan error:', error);
+      
+      if (error.message.includes("cancelled")) {
         toast.info("Device scan cancelled");
+      } else if (error.message.includes("not available")) {
+        // Show detailed error in a more visible way
+        toast.error("Web Bluetooth Not Available", {
+          description: "Please use Chrome, Edge, or Opera browser on desktop or Android.",
+          duration: 10000,
+        });
       } else {
-        toast.error("Failed to scan: " + error.message);
+        toast.error("Scan Failed", {
+          description: error.message,
+          duration: 8000,
+        });
       }
     } finally {
       setIsScanning(false);
@@ -100,6 +130,20 @@ export default function Devices() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
+                {/* BLE Support Warning */}
+                {!bleSupported && (
+                  <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>
+                      <strong>Web Bluetooth Not Supported</strong>
+                      <br />
+                      Your browser doesn't support Web Bluetooth API. Please use Chrome, Edge, or Opera on desktop or Android.
+                      <br />
+                      <span className="text-sm">You can still manually register devices below.</span>
+                    </AlertDescription>
+                  </Alert>
+                )}
+                
                 <div className="flex items-center justify-between p-4 bg-blue-50 rounded-lg">
                   <div className="flex-1">
                     <p className="font-medium">
@@ -109,10 +153,70 @@ export default function Devices() {
                       Supported: Heart Rate, Blood Pressure, Pulse Oximeters, Thermometers
                     </p>
                   </div>
-                  <Button onClick={handleScan} disabled={isScanning}>
-                    <Bluetooth className="w-4 h-4 mr-2" />
-                    {isScanning ? "Scanning..." : "Scan for Devices"}
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button onClick={handleScan} disabled={isScanning || !bleSupported}>
+                      <Bluetooth className="w-4 h-4 mr-2" />
+                      {isScanning ? "Scanning..." : "Scan for Devices"}
+                    </Button>
+                    <Dialog open={isManualDialogOpen} onOpenChange={setIsManualDialogOpen}>
+                      <DialogTrigger asChild>
+                        <Button variant="outline">
+                          <Plus className="w-4 h-4 mr-2" />
+                          Manual Register
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Manually Register Device</DialogTitle>
+                          <DialogDescription>
+                            Enter device information manually (for testing or when BLE is unavailable)
+                          </DialogDescription>
+                        </DialogHeader>
+                        <form onSubmit={(e) => {
+                          e.preventDefault();
+                          const formData = new FormData(e.currentTarget);
+                          createDevice.mutate({
+                            deviceId: formData.get("deviceId") as string,
+                            deviceName: formData.get("deviceName") as string,
+                            deviceType: formData.get("deviceType") as string || "vital_watch",
+                            firmwareVersion: formData.get("firmwareVersion") as string || "1.0.0",
+                            batteryLevel: parseInt(formData.get("batteryLevel") as string) || 100,
+                            connectionStatus: "disconnected",
+                          });
+                          setIsManualDialogOpen(false);
+                        }} className="space-y-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="deviceId">Device ID / MAC Address *</Label>
+                            <Input id="deviceId" name="deviceId" placeholder="AA:BB:CC:DD:EE:FF" required />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="deviceName">Device Name *</Label>
+                            <Input id="deviceName" name="deviceName" placeholder="HME-001" required />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="deviceType">Device Type</Label>
+                            <Input id="deviceType" name="deviceType" placeholder="vital_watch" />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="firmwareVersion">Firmware Version</Label>
+                            <Input id="firmwareVersion" name="firmwareVersion" placeholder="1.0.0" />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="batteryLevel">Battery Level (%)</Label>
+                            <Input id="batteryLevel" name="batteryLevel" type="number" min="0" max="100" placeholder="100" />
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <Button type="button" variant="outline" onClick={() => setIsManualDialogOpen(false)}>
+                              Cancel
+                            </Button>
+                            <Button type="submit" disabled={createDevice.isPending}>
+                              {createDevice.isPending ? "Registering..." : "Register Device"}
+                            </Button>
+                          </div>
+                        </form>
+                      </DialogContent>
+                    </Dialog>
+                  </div>
                 </div>
 
                 {/* Instructions */}
