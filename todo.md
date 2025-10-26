@@ -161,3 +161,13 @@
 - [x] Fix TypeScript errors and compatibility issues
 - [ ] Test all vital signs reading with real Vital Watch device (Heart Rate, SpO2, Temperature, Blood Pressure, HRV)
 
+
+
+
+## New Feature Requests - Device Focus
+- [x] Hide Patients page and make it "Coming Soon"
+- [x] Add comprehensive vitals display for each device in Devices page
+- [x] Display all vitals (Heart Rate, SpO2, Temperature, Blood Pressure, HRV, Steps, Battery) on device cards
+- [x] Show last update timestamp for each vital
+- [ ] Fix device scanning - ensure portal can detect Vital Watch devices
+

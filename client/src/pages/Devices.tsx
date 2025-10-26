@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Smartphone, Bluetooth, Search, Battery, Wifi, WifiOff, Plus, AlertCircle, Trash2, Activity, Heart, Thermometer, Droplets } from "lucide-react";
+import { Smartphone, Bluetooth, Search, Battery, Wifi, WifiOff, Plus, AlertCircle, Trash2, Activity, Heart, Thermometer, Droplets, TrendingUp, Footprints } from "lucide-react";
 import { toast } from "sonner";
 import * as BLE from "@/lib/bleVitalWatch";
 
@@ -85,36 +85,73 @@ function DeviceItemWithVitals({ device, onDelete }: { device: any; onDelete: (de
             )}
             
             {/* Live Vitals Display */}
-            {vitals && (
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                {vitals.heartRate && (
-                  <div className="flex items-center gap-1 text-sm">
-                    <Heart className="w-4 h-4 text-red-500" />
-                    <span className="font-medium">{vitals.heartRate}</span>
-                    <span className="text-gray-500">bpm</span>
-                  </div>
-                )}
-                {vitals.temperature && (
-                  <div className="flex items-center gap-1 text-sm">
-                    <Thermometer className="w-4 h-4 text-orange-500" />
-                    <span className="font-medium">{vitals.temperature}</span>
-                    <span className="text-gray-500">°C</span>
-                  </div>
-                )}
-                {vitals.spO2 && (
-                  <div className="flex items-center gap-1 text-sm">
-                    <Activity className="w-4 h-4 text-blue-500" />
-                    <span className="font-medium">{vitals.spO2}</span>
-                    <span className="text-gray-500">%</span>
-                  </div>
-                )}
-                {vitals.bloodPressureSystolic && vitals.bloodPressureDiastolic && (
-                  <div className="flex items-center gap-1 text-sm">
-                    <Droplets className="w-4 h-4 text-purple-500" />
-                    <span className="font-medium">{vitals.bloodPressureSystolic}/{vitals.bloodPressureDiastolic}</span>
-                    <span className="text-gray-500">mmHg</span>
-                  </div>
-                )}
+            {vitals && Object.keys(vitals).length > 0 && (
+              <div className="mt-3 p-3 bg-gray-50 rounded-lg">
+                <div className="grid grid-cols-2 gap-3">
+                  {vitals.heartRate && (
+                    <div className="flex items-center gap-2">
+                      <Heart className="w-5 h-5 text-red-500" />
+                      <div>
+                        <div className="text-xs text-gray-500">Heart Rate</div>
+                        <div className="font-semibold">{vitals.heartRate} <span className="text-xs font-normal">bpm</span></div>
+                      </div>
+                    </div>
+                  )}
+                  {vitals.spo2 && (
+                    <div className="flex items-center gap-2">
+                      <Droplets className="w-5 h-5 text-blue-500" />
+                      <div>
+                        <div className="text-xs text-gray-500">SpO2</div>
+                        <div className="font-semibold">{vitals.spo2} <span className="text-xs font-normal">%</span></div>
+                      </div>
+                    </div>
+                  )}
+                  {vitals.temperature && (
+                    <div className="flex items-center gap-2">
+                      <Thermometer className="w-5 h-5 text-orange-500" />
+                      <div>
+                        <div className="text-xs text-gray-500">Temperature</div>
+                        <div className="font-semibold">{vitals.temperature.toFixed(1)} <span className="text-xs font-normal">°C</span></div>
+                      </div>
+                    </div>
+                  )}
+                  {vitals.systolic && vitals.diastolic && (
+                    <div className="flex items-center gap-2">
+                      <Activity className="w-5 h-5 text-purple-500" />
+                      <div>
+                        <div className="text-xs text-gray-500">Blood Pressure</div>
+                        <div className="font-semibold">{vitals.systolic}/{vitals.diastolic} <span className="text-xs font-normal">mmHg</span></div>
+                      </div>
+                    </div>
+                  )}
+                  {vitals.hrv && (
+                    <div className="flex items-center gap-2">
+                      <TrendingUp className="w-5 h-5 text-green-500" />
+                      <div>
+                        <div className="text-xs text-gray-500">HRV</div>
+                        <div className="font-semibold">{vitals.hrv} <span className="text-xs font-normal">ms</span></div>
+                      </div>
+                    </div>
+                  )}
+                  {vitals.steps && (
+                    <div className="flex items-center gap-2">
+                      <Footprints className="w-5 h-5 text-indigo-500" />
+                      <div>
+                        <div className="text-xs text-gray-500">Steps</div>
+                        <div className="font-semibold">{vitals.steps.toLocaleString()}</div>
+                      </div>
+                    </div>
+                  )}
+                  {vitals.battery && (
+                    <div className="flex items-center gap-2">
+                      <Battery className="w-5 h-5 text-gray-600" />
+                      <div>
+                        <div className="text-xs text-gray-500">Battery</div>
+                        <div className="font-semibold">{vitals.battery} <span className="text-xs font-normal">%</span></div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
             

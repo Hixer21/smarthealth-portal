@@ -5,7 +5,7 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Dashboard from "./pages/Dashboard";
-import Patients from "./pages/Patients";
+import ComingSoon from "./pages/ComingSoon";
 import Devices from "./pages/Devices";
 import VitalsTimeline from "./pages/VitalsTimeline";
 import Reports from "./pages/Reports";
@@ -15,7 +15,7 @@ function Router() {
   return (
     <Switch>
       <Route path={"/"} component={Dashboard} />
-      <Route path={"/patients"} component={Patients} />
+      <Route path={"/patients"} component={ComingSoon} />
       <Route path={"/devices"} component={Devices} />
       <Route path={"/vitals-timeline"} component={VitalsTimeline} />
       <Route path={"/reports"} component={Reports} />
