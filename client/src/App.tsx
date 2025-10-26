@@ -8,6 +8,7 @@ import Dashboard from "./pages/Dashboard";
 import Patients from "./pages/Patients";
 import Devices from "./pages/Devices";
 import VitalsTimeline from "./pages/VitalsTimeline";
+import Reports from "./pages/Reports";
 
 function Router() {
   // make sure to consider if you need authentication for certain routes
@@ -17,6 +18,7 @@ function Router() {
       <Route path={"/patients"} component={Patients} />
       <Route path={"/devices"} component={Devices} />
       <Route path={"/vitals-timeline"} component={VitalsTimeline} />
+      <Route path={"/reports"} component={Reports} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

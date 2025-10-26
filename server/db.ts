@@ -197,6 +197,12 @@ export async function getVitalsByDeviceId(deviceId: number, limit = 100) {
   return await db.select().from(vitals).where(eq(vitals.deviceId, deviceId)).orderBy(desc(vitals.timestamp)).limit(limit);
 }
 
+export async function getAllVitals() {
+  const db = await getDb();
+  if (!db) return [];
+  return await db.select().from(vitals).orderBy(desc(vitals.timestamp));
+}
+
 export async function getLatestVitalsByPatientId(patientId: number) {
   const db = await getDb();
   if (!db) return [];

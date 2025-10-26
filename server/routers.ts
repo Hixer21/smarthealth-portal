@@ -152,6 +152,11 @@ export const appRouter = router({
   }),
 
   vitals: router({
+    list: publicProcedure
+      .query(async () => {
+        return await db.getAllVitals();
+      }),
+
     create: publicProcedure
       .input(z.object({
         deviceId: z.number(),

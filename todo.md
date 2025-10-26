@@ -88,3 +88,12 @@
 - [x] Implement delete confirmation dialog
 - [x] Add delete device API endpoint
 
+
+
+
+## Reports Page Feature
+- [x] Create Reports page showing all vitals history in a single list
+- [x] Add patient name filter to Reports page
+- [x] Display vital type, value, timestamp, and patient info for each record
+- [x] Add export functionality for reports
+
