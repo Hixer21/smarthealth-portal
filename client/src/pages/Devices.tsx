@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Smartphone, Bluetooth, Search, Battery, Wifi, WifiOff, Plus, AlertCircle } from "lucide-react";
+import { Smartphone, Bluetooth, Search, Battery, Wifi, WifiOff, Plus, AlertCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import * as BLE from "@/lib/bleVitalWatch";
 
@@ -19,6 +19,8 @@ export default function Devices() {
   const [scannedDevice, setScannedDevice] = useState<BluetoothDevice | null>(null);
   const [isManualDialogOpen, setIsManualDialogOpen] = useState(false);
   const [bleSupported, setBleSupported] = useState(true);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deviceToDelete, setDeviceToDelete] = useState<any>(null);
   
   // Check BLE support on mount
   useEffect(() => {
@@ -35,6 +37,29 @@ export default function Devices() {
       toast.error("Failed to register device: " + error.message);
     },
   });
+
+  const deleteDevice = trpc.devices.delete.useMutation({
+    onSuccess: () => {
+      toast.success("Device deleted successfully");
+      refetch();
+      setDeleteDialogOpen(false);
+      setDeviceToDelete(null);
+    },
+    onError: (error) => {
+      toast.error("Failed to delete device: " + error.message);
+    },
+  });
+
+  const handleDeleteDevice = (device: any) => {
+    setDeviceToDelete(device);
+    setDeleteDialogOpen(true);
+  };
+
+  const confirmDelete = () => {
+    if (deviceToDelete) {
+      deleteDevice.mutate({ id: deviceToDelete.id });
+    }
+  };
 
   const handleScan = async () => {
     setIsScanning(true);
@@ -357,8 +382,13 @@ export default function Devices() {
                               {device.batteryLevel || 0}%
                             </div>
                           </div>
-                          <Button variant="outline" size="sm">
-                            Manage
+                          <Button 
+                            variant="destructive" 
+                            size="sm"
+                            onClick={() => handleDeleteDevice(device)}
+                          >
+                            <Trash2 className="w-4 h-4 mr-1" />
+                            Delete
                           </Button>
                         </div>
                       </div>
@@ -382,6 +412,47 @@ export default function Devices() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Device</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this device? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {deviceToDelete && (
+              <div className="p-4 bg-gray-50 rounded-lg">
+                <div className="flex items-center gap-3">
+                  <Smartphone className="w-8 h-8 text-gray-400" />
+                  <div>
+                    <p className="font-semibold">{deviceToDelete.deviceName}</p>
+                    <p className="text-sm text-gray-500">{deviceToDelete.deviceId}</p>
+                  </div>
+                </div>
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button 
+                variant="outline" 
+                onClick={() => setDeleteDialogOpen(false)}
+                disabled={deleteDevice.isPending}
+              >
+                Cancel
+              </Button>
+              <Button 
+                variant="destructive" 
+                onClick={confirmDelete}
+                disabled={deleteDevice.isPending}
+              >
+                {deleteDevice.isPending ? "Deleting..." : "Delete Device"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }

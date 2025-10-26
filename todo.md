@@ -80,3 +80,11 @@
 - [x] Auto-update dashboard when new vitals are received
 - [x] Add connection status monitoring for devices
 
+
+
+
+## Device Deletion Feature
+- [x] Add delete button to device list in Devices page
+- [x] Implement delete confirmation dialog
+- [x] Add delete device API endpoint
+
